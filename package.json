@@ -1,0 +1,44 @@
+{
+  "name": "solidity-template-foundry",
+  "description": "Foundry-based solution for solidity template",
+  "version": "1.0.0",
+  "author": {
+    "name": "Kovalov Serhii",
+    "url": "https://github.com/aWoWed"
+  },
+  "keywords": [
+    "foundry",
+    "forge",
+    "solidity",
+    "template",
+    "solhint",
+    "awowed"
+  ],
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "prepare": "husky",
+    "build": "forge build",
+    "clean": "forge clean",
+    "test": "forge test -vvv",
+    "coverage": "forge coverage",
+    "gas-report": "forge test --gas-report",
+    "chain": "anvil",
+    "deploy:local": "forge script script/Greeter.s.sol --rpc-url http://127.0.0.1:8545 --broadcast",
+    "lint:sol": "solhint \"src/**/*.sol\"",
+    "lint:sol:fix": "solhint \"src/**/*.sol\" --quiet --fix",
+    "format": "forge fmt",
+    "format:check": "forge fmt --check",
+    "format:misc": "prettier \"**/*.{json,yml,yaml,md}\" --write",
+    "format:misc:check": "prettier \"**/*.{json,yml,yaml,md}\" --check",
+    "codestyle": "npm run lint:sol && npm run format:check && npm run format:misc:check",
+    "codestyle:fix": "npm run lint:sol:fix && npm run format && npm run format:misc"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.1",
+    "@commitlint/config-conventional": "^21.2.0",
+    "husky": "^9.1.7",
+    "solhint": "^6.2.3",
+    "prettier": "^3.3.2"
+  }
+}
