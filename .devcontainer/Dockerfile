@@ -1,5 +1,5 @@
-# Tool image for compose.yaml. No secret is ever a build argument.
-# Each ADD carries --checksum.
+# Tool image for compose.yaml and the Dev Container. No secret is ever a build argument.
+# Each ADD carries --checksum. Bump steps: SECURITY_TOOLS.md, "Bumping a pin".
 
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS fetch
 RUN apt-get update \

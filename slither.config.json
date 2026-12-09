@@ -1,0 +1,5 @@
+{
+  "filter_paths": "(lib/|test/|script/|certora/|reference-model/|crytic-export/|echidna-corpus/|medusa-corpus/)",
+  "exclude_dependencies": true,
+  "fail_on": "low"
+}
