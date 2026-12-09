@@ -1,0 +1,6 @@
+# Local Anvil chain (`npm run chain`, then `npm run deploy:local`).
+# The pending owner is Anvil account #1, which accepts with `cast send --unlocked`.
+chain_id = 31337
+safe = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+require_safe_code = false
+placeholder = false
