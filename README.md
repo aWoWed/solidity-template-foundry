@@ -1,156 +1,165 @@
-# Solidity Template (Foundry)
+# solidity-template-foundry
 
-A Foundry-based Solidity project template, ported from the tooling conventions of
-[aWoWed/solidity-template](https://github.com/aWoWed/solidity-template) (a Hardhat-based template) to
-[Foundry](https://book.getfoundry.sh/).
+A Foundry starter for contracts that hold value, with a delete-me ETH vault (`src/SampleVault.sol`) and the tooling that checks it. Foundry, Echidna and Medusa all run the same Chimera properties. On top of the unit and fuzz tests there are symbolic proofs in Echidna, differential fuzzing against a Python model, mutation testing and a Certora starter spec.
 
-The project comes with a sample `Greeter` contract, a Foundry test suite (unit + fuzz), a deployment script, and
-code-quality tooling in the spirit of the original: Solhint, Prettier (for JSON/YAML/Markdown), commitlint, Husky
-hooks, and CI. Solidity itself is formatted with `forge fmt`, not Prettier.
+The deploy script never touches a private key and makes a Safe the vault's pending owner. There are no npm dependencies either: `package.json` holds scripts only.
 
-## Foundry
+Every tool, library, GitHub Action and base image is pinned. [SECURITY_TOOLS.md](SECURITY_TOOLS.md) says where each pin lives and has a section for each tool. The disclosure policy and the pre-deploy checklist are in [SECURITY.md](SECURITY.md).
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+## Setup
 
-Foundry consists of:
+Git and Docker are the only hard requirements. Forge runs on your machine. Slither, zizmor, Echidna, Medusa, Certora and the differential test run in one container built from `.devcontainer/Dockerfile`. `compose.yaml` mounts the repo into it at `/work`.
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+1. Clone with submodules: `git clone --recurse-submodules <url>`. In an existing clone run `git submodule update --init --recursive`.
+2. For the `npm run` shortcuts, install Node (any current version) and Foundry at the version that `FOUNDRY_VERSION` names in `.github/workflows/ci.yml`:
+   ```sh
+   foundryup --install v1.10.1
+   ```
+3. Run `npm install`. It downloads nothing and points `core.hooksPath` at `.githooks`, where the `pre-commit` hook checks format and lint.
+4. Run `npm run check`.
 
-Documentation: https://book.getfoundry.sh/
+The first tool command, for example `npm run slither`, builds the image. It takes about 1.9 GB of disk. The Certora target adds about 0.4 GB the first time `npm run certora` runs. A cold build takes about a minute once the two base images are pulled. Every later run prints the cached build log before the tool starts. Each run is a fresh container that downloads solc again (about 3 s), so the tools need the network.
 
-## Getting started
+Without Node and Foundry, run the same things through Docker:
 
-```shell
-git clone <this-repo>
-cd solidity-template-foundry
-forge install
-npm install
-cp .env.example .env
+| Shortcut | Docker-only command |
+|---|---|
+| `npm run build` | `docker compose run --rm tools forge build` |
+| `npm test` | `docker compose run --rm tools forge test` |
+| `npm run format:check` | `docker compose run --rm tools forge fmt --check` |
+| `npm run lint` | `docker compose run --rm tools forge lint -D warnings` |
+| `npm run check` | `docker compose run --rm check` |
+| a tool script | the command after its name in `package.json`, for example `docker compose run --rm tools slither . --config-file slither.config.json` |
+
+In VS Code, "Reopen in Container" builds the same Dockerfile as a Dev Container. There is no Node inside, so type the tool commands directly, for example `slither . --config-file slither.config.json` or `forge test --profile diff`. Certora is not in the Dev Container. Run it from the host with `npm run certora`.
+
+On Linux the container runs as uid 1000. If your uid is another one, forge fails with `Permission denied`, so put `CONTAINER_USER=<uid>:<gid>` in `.env` (`id -u` and `id -g` print them). With rootless Docker or Podman use `CONTAINER_USER=0:0`.
+
+On Windows the shortcuts work in PowerShell and Git Bash.
+
+- In PowerShell, extra flags go after a quoted `'--'`: `npm run medusa '--' --timeout 60`. A plain `--` is swallowed by PowerShell, so npm stops with `EUNKNOWNCONFIG`.
+- `foundryup` installs into `%USERPROFILE%\.foundry\bin`. Add that folder to your user Path so PowerShell finds `forge`.
+- Git Bash rewrites an argument that starts with `/` into a Windows path. Prefix the command with `MSYS_NO_PATHCONV=1` when a tool needs such an argument.
+- The mounted repo is slower than the native disk. A cold `forge build` took 8 to 11 s in the container and 5 s natively. `forge test` took 5 s against 2.5 s. That is why the forge shortcuts stay native.
+- Do not change submodules or `foundry.lock` from Windows. Use Linux, WSL or the Dev Container ([why](SECURITY_TOOLS.md#submodules-and-foundrylock)).
+
+macOS is not tested. The image is `linux/amd64`, because Medusa has no Linux arm64 build, so Apple Silicon runs it under emulation.
+
+## Commands
+
+These run natively and need Foundry:
+
+| Script | What it does |
+|---|---|
+| `test` | `forge test`: unit, fuzz, invariant, proof and deploy-script suites. The fork suite skips without an RPC URL |
+| `test:deep` | Profile `ci-deep`: 10,000 fuzz runs, invariants at depth 256 for 120 s each |
+| `test:fork` | The real deploy script on a mainnet fork. Needs an archive `MAINNET_RPC_URL` |
+| `deploy:local` | Deploys to `chain` from unlocked Anvil account #0, with no key involved |
+| `check` | The PR gate: fmt, lint, `forge build --locked --sizes` and `forge test` |
+| `mutation` | `forge test --mutate` with the `mutation` profile. `-- src/X.sol` scopes it to one file |
+
+`build`, `clean`, `coverage`, `gas-report`, `format`, `format:check` and `lint` each wrap a single forge command (the flags are in `package.json`). `chain` starts `anvil`. `prepare` runs on `npm install` and sets the hooks path.
+
+These start the container:
+
+| Script | What it does |
+|---|---|
+| `test:diff` | Profile `diff`, the only one with ffi: the vault against `reference-model/vault_model.py` |
+| `slither` | Slither with `slither.config.json` |
+| `echidna:verify` | Symbolic proofs on `CryticProofs`. Read the verdicts, not the exit code (below) |
+| `echidna:fuzz` | Echidna assertion fuzzing on `CryticTester` |
+| `medusa` | Medusa fuzzing on `CryticTester` |
+| `certora` | Certora Prover on `certora/confs/SampleVault.conf`. Needs `CERTORAKEY`. Without one, `npm run certora -- --compilation_steps_only` still type-checks the spec |
+| `zizmor` | Audits the workflows |
+
+Tool flags go after `--`, for example `npm run medusa -- --timeout 60`.
+
+`npm run echidna:verify` prints one verdict line for each of the three `prove_*` proofs and the three `check_reach_*` canaries. Every `prove_*` must say `verified` and every `check_reach_*` must say `failed!`. Any other verdict or a canary that holds means the proof is not trusted. The exit code proves nothing. A good run exits 1 because the canaries fail, so npm prints its error banner after it. A run that cannot start exits 1 as well.
+
+To check another entry point, run the script's command from `package.json` yourself with that name after `--contract`. `npm run echidna:verify -- --contract <Name>` does not work, because Echidna rejects a second `--contract` as an `Invalid option`.
+
+## CI tiers
+
+`ci.yml` runs on every pull request and on pushes to `main`. Every job has a time cap, so no chain of dependent jobs runs past 10 minutes. `certora` is the one exception, because a prover run waits for Certora's cloud. Forge jobs install Foundry with the Foundry Action. Tool jobs build the image and call the same npm scripts as you do.
+
+| Job | Runs | Cap |
+|---|---|---|
+| `check` | `npm run check` | 10 min |
+| `deep` | `npm run test:deep` | 10 min |
+| `slither`, then `upload-sarif` | Slither SARIF. A separate job uploads it and is the only one with `security-events: write` | 8 + 2 min |
+| `zizmor` | `npm run zizmor` | 8 min |
+| `certora` | Pull requests that touch `src/`, `certora/`, `foundry.toml`, `compose.yaml`, the Dockerfile or a Python lock. `npm run certora` with `CERTORAKEY`, the compile step only without it | 30 min |
+
+`nightly.yml` runs at 03:00 UTC and on manual dispatch. A pull request triggers it too when it changes a path listed under `pull_request.paths` in `nightly.yml`. That list covers tooling, configs, scripts, libraries and the `test/recon`, `test/diff` and `test/fork` folders. `src/` is left out on purpose, so the nightly jobs see a contract-only change only after it merges. None of the nightly jobs is a required check.
+
+| Job | Runs | Cap |
+|---|---|---|
+| `medusa`, `echidna-fuzz` | 1,800 s campaigns with cached corpora | 45 min each |
+| `mutation` | `npm run mutation`. Report only: the log is the `mutation-log` artifact and survivors do not fail the job | 60 min |
+| `diff` | `npm run test:diff` | 20 min |
+| `fork` | `npm run test:fork` with `FORK_REQUIRED=true`, only when `MAINNET_RPC_URL` exists | 20 min |
+| `certora` | `npm run certora`. Schedule and dispatch only. Pull requests get the `ci.yml` job | 60 min |
+| `deploy-guard` | Writes a throwaway placeholder config for chain 4242 and broadcasts the deploy script to a local Anvil on that chain. Passes only on a `PlaceholderSafe` revert with no broadcast record | 5 min |
+| `docker-only` | `docker compose run --rm check` on a runner without Foundry, then checks that the tree is clean | 30 min |
+
+Without `MAINNET_RPC_URL`, `fork` is skipped with a `::notice::` line. Without `CERTORAKEY`, both `certora` jobs print a notice and run only the compile step.
+
+Pins are bumped by hand. [SECURITY_TOOLS.md](SECURITY_TOOLS.md#bumping-a-pin) lists every pin with the command that finds its new value.
+
+## Deploy
+
+`script/DeployVault.s.sol` never reads a key. The signer comes from the command line. The vault's first owner is a Safe, which has to accept ownership in a transaction of its own.
+
+1. Put your Safe in `script/config/<chainId>.toml` and set `placeholder = false`. The shipped mainnet and Sepolia configs set `placeholder = true`, so a broadcast with them reverts with `PlaceholderSafe`.
+2. Import the deployer key once into an encrypted keystore: `cast wallet import deployer --interactive`.
+3. Set `SEPOLIA_RPC_URL` and `ETHERSCAN_API_KEY` in `.env`. Do a dry run first by leaving out `--broadcast`, then run:
+   ```sh
+   forge script script/DeployVault.s.sol --rpc-url sepolia --account deployer --broadcast --verify
+   ```
+   For a hardware wallet use `--ledger` instead of `--account deployer`.
+4. Before the Safe signs, check that the vault address matches `broadcast/DeployVault.s.sol/<chainId>/run-latest.json`, its source is verified on the explorer and `pendingOwner()` returns the Safe. Then open Transaction Builder in the Safe UI and call `acceptOwnership()` on the vault.
+5. Confirm that `cast call <vault> "owner()(address)" --rpc-url sepolia` returns the Safe.
+
+The script checks the config before it broadcasts and the vault after it deploys, reverting on any failure. Each check is a custom error in `script/DeployVault.s.sol`. [SECURITY_TOOLS.md](SECURITY_TOOLS.md#deploy-script-checks) has what the code cannot tell you about them.
+
+To try it locally, start `npm run chain` and run `npm run deploy:local` in a second shell. Then accept ownership with Anvil account #1:
+
+```sh
+cast send --unlocked --from 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 <vault> "acceptOwnership()" --rpc-url http://127.0.0.1:8545
 ```
 
-Fill in `.env` with your own values (RPC URLs, `PRIVATE_KEY`, `ETHERSCAN_API_KEY`). Never commit a real `.env`.
+`npm run test:fork` replays the real script on a mainnet fork at block 26,590,000, so it needs an archive RPC.
 
-## Usage
+## Conventions
 
-### Build
+- Exact pragma `0.8.39`, the same as `solc` in `foundry.toml`.
+- NatSpec on every external and public function in `src/`. It is optional in `script/`.
+- Private and internal names in `src/` and `script/` start with `_`. Tests keep their own names.
+- Custom errors instead of revert strings.
+- Conventional Commits: `type(scope): subject`, 100 characters at most.
+- `forge fmt --check` and `forge lint -D warnings` run in the `pre-commit` hook and in `npm run check`. A lint suppression carries its reason: `// forge-lint: disable-next-line(<id>) -- <reason>`.
+- No secrets in git. `.env` is gitignored and holds RPC URLs and the Etherscan key only.
 
-```shell
-forge build
-```
+## After creating a repo from this template
 
-For faster local iteration (optimizer off), use the `lite` profile:
+GitHub copies the files but not the settings or secrets. Do this once, right after you create the repo:
 
-```shell
-FOUNDRY_PROFILE=lite forge build
-```
+1. Set `name`, `description`, `author` and `keywords` in `package.json` and the copyright holder in `LICENSE`.
+2. In a public repo, enable private vulnerability reporting: `gh api -X PUT repos/<owner>/<repo>/private-vulnerability-reporting`. Private repos cannot use it, so put a security email in `SECURITY.md` instead. Either way, set the acknowledgement time in `SECURITY.md`.
+3. Protect `main` with a ruleset: require the PR-tier checks (`check`, `deep`, `slither`, `upload-sarif`, `zizmor`, `certora`), block force pushes and block deletion.
+4. In the Actions settings, require actions pinned to a full commit SHA, allow only the actions the workflows use and require approval for workflows from fork pull requests.
+5. Add the secrets the `fork` and `certora` jobs need: `gh secret set MAINNET_RPC_URL` (an archive node) and `gh secret set CERTORAKEY`. A pull request from a branch of the repo runs the `certora` job with the key before anyone has reviewed it. Fork pull requests never get the key.
+6. Replace the Safe in `script/config/1.toml` and `script/config/11155111.toml`, then set `placeholder = false`.
+7. In a private repo, the `upload-sarif` job needs GitHub Code Security. Without it, remove that job, keep the SARIF artifact and take `upload-sarif` out of the ruleset from step 3.
 
-### Test
+Then, from time to time:
 
-```shell
-forge test -vvv
-```
+- In a public repo, GitHub disables scheduled workflows after 60 days without repository activity. `gh workflow list --all` shows the disabled ones and `gh workflow enable nightly.yml` turns the nightly tier back on.
+- Once a quarter, compare the tooling with the template and port what changed:
+  ```sh
+  git remote add template <template-url>   # first time only
+  git fetch template
+  git diff HEAD template/main -- .devcontainer compose.yaml package.json .github foundry.toml echidna.yaml medusa.json slither.config.json
+  ```
 
-### Fuzz / gas report
-
-```shell
-forge test --gas-report
-```
-
-### Coverage
-
-```shell
-forge coverage
-```
-
-### Format
-
-```shell
-forge fmt          # write
-forge fmt --check  # check only
-```
-
-### Lint (Solhint)
-
-```shell
-npm run lint:sol
-npm run lint:sol:fix
-```
-
-### Local node
-
-```shell
-anvil
-```
-
-### Deploy
-
-Deploy `Greeter` to a local Anvil node:
-
-```shell
-forge script script/Greeter.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
-```
-
-Deploy to a live network (e.g. Sepolia) and verify on Etherscan, reading `PRIVATE_KEY`, `SEPOLIA_RPC_URL`, and
-`ETHERSCAN_API_KEY` from `.env`:
-
-```shell
-forge script script/Greeter.s.sol \
-  --rpc-url sepolia \
-  --broadcast \
-  --verify
-```
-
-Set `GREETING` in `.env` to customize the constructor argument; it defaults to `Hello world!` if unset.
-
-Prefer not to put a raw private key in `.env`? Import it into Foundry's encrypted keystore once
-(`cast wallet import deployer --interactive`) and swap `--private-key`/`PRIVATE_KEY` usage for `--account deployer`
-on `forge script`/`cast send` — see the [Foundry Book](https://book.getfoundry.sh/reference/cli/cast/wallet/import).
-
-### Verify an already-deployed contract
-
-```shell
-forge verify-contract <DEPLOYED_CONTRACT_ADDRESS> src/Greeter.sol:Greeter \
-  --chain sepolia \
-  --constructor-args $(cast abi-encode "constructor(string)" "Hello world!")
-```
-
-### Cast
-
-```shell
-cast <subcommand>
-```
-
-### Help
-
-```shell
-forge --help
-anvil --help
-cast --help
-```
-
-## Code quality tooling
-
-| Tool           | Purpose                                  |
-| -------------- | ---------------------------------------- |
-| `forge fmt`    | Solidity formatting (built into Foundry) |
-| Solhint        | Solidity linting (`.solhint.json`)       |
-| Prettier       | Formatting for JSON/YAML/Markdown        |
-| commitlint     | Conventional commit message enforcement  |
-| Husky          | Git hooks (`pre-commit`, `commit-msg`)   |
-| GitHub Actions | CI: build, test, format check, lint      |
-
-## Project structure
-
-```
-src/       Contracts
-test/      Foundry tests (forge-std Test)
-script/    Deployment scripts (forge-std Script)
-lib/       Dependencies (forge-std, installed via `forge install`)
-```
-
-## License
-
-MIT
+When your own contracts land, delete `src/SampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`) and `test/diff/SampleVaultDiff.t.sol`. The Chimera harness gets rewritten, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model too and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.
