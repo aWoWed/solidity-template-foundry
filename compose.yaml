@@ -26,7 +26,7 @@ services:
       - sh
       - -c
       - >-
-        forge fmt --check && forge lint -D warnings && forge build --sizes && forge test
+        forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test
   certora:
     <<: *tool
     build: { context: .devcontainer, target: certora }
