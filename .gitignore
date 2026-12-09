@@ -10,11 +10,27 @@ out/
 # Docs
 docs/
 
-# Dotenv file
-.env
+# Dotenv files (any .env variant; only the empty example is tracked)
+.env*
+!.env.example
 
 # Node
 node_modules/
 
 # Coverage
 lcov.info
+coverage-gaps.json
+
+# Tool outputs (Medusa writes slither_results.json into the project root)
+crytic-export/
+echidna-corpus/
+echidna-verify-corpus/
+medusa-corpus/
+.certora_internal/
+emv-*/
+*.sarif
+slither_results.json
+
+# Python
+__pycache__/
+.venv/

@@ -1,0 +1,5 @@
+# Python tools of the default image. Slither and crytic-compile also serve Echidna and Medusa.
+# Compile with: docker compose run --rm tools sh -c 'cd .devcontainer && uv pip compile --universal --generate-hashes --python-version 3.13 --output-file requirements.txt requirements.in'
+slither-analyzer==0.11.6
+crytic-compile==0.4.2
+zizmor==1.33.1

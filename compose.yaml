@@ -1,0 +1,35 @@
+# Runs the tools in the image from .devcontainer/Dockerfile, with the repo mounted at /work.
+# package.json scripts call it, for example `docker compose run --rm tools slither . --config-file slither.config.json`.
+# On Linux, set CONTAINER_USER=<uid>:<gid> in .env when your uid is not 1000 (0:0 for rootless Docker or Podman).
+x-tool: &tool
+  platform: linux/amd64
+  pull_policy: build
+  user: ${CONTAINER_USER:-1000:1000}
+  # The tools only read and write the mounted repo, so they get no capabilities and cannot use sudo.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  working_dir: /work
+  volumes:
+    - .:/work
+  environment:
+    HOME: /tmp
+
+services:
+  tools:
+    <<: *tool
+    build: { context: .devcontainer, target: tools }
+  # The Docker-only form of `npm run check`.
+  check:
+    <<: *tool
+    build: { context: .devcontainer, target: tools }
+    command:
+      - sh
+      - -c
+      - >-
+        forge fmt --check && forge lint -D warnings && forge build --sizes && forge test
+  certora:
+    <<: *tool
+    build: { context: .devcontainer, target: certora }
+    environment:
+      HOME: /tmp
+      CERTORAKEY:
