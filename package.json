@@ -30,7 +30,7 @@
     "format": "forge fmt",
     "format:check": "forge fmt --check",
     "lint": "forge lint -D warnings",
-    "check": "forge fmt --check && forge lint -D warnings && forge build --sizes && forge test",
+    "check": "forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test",
     "slither": "docker compose run --rm tools slither . --config-file slither.config.json",
     "echidna:verify": "docker compose run --rm tools echidna . --contract CryticProofs --config echidna.yaml --test-mode verification --timeout 420 --format text --corpus-dir echidna-verify-corpus",
     "echidna:fuzz": "docker compose run --rm tools echidna . --contract CryticTester --config echidna.yaml --test-mode assertion",

@@ -1,23 +1,62 @@
+# Local runs and the PR `check` job.
 [profile.default]
 src = "src"
 out = "out"
 libs = ["lib"]
 test = "test"
 script = "script"
-solc = "0.8.36"
+solc = "0.8.39"          # also in every pragma, the certora target of .devcontainer/Dockerfile and "solc" in certora/confs/*.conf
+evm_version = "prague"   # newest fork that Slither, Echidna, Medusa and Certora all support. Also "solc_evm_version" in certora/confs/*.conf
 optimizer = true
 optimizer_runs = 200
+ffi = false              # ffi only in [profile.diff]. No guard checks it, so review every change to an ffi setting
+fs_permissions = [{ access = "read", path = "./script/config" }]
+no_match_path = "test/diff/**"                  # the diff suite needs ffi
+no_match_contract = "^Crytic(Tester|Proofs)$"   # Echidna/Medusa entry points
+remappings = ["forge-std/=lib/forge-std/src/", "@chimera/=lib/chimera/src/"]
 
-remappings = [
-  "forge-std/=lib/forge-std/src/",
-]
+[profile.default.fuzz]
+runs = 256
 
-[profile.ci]
-fuzz = { runs = 1000 }
+[profile.default.invariant]
+runs = 64
+depth = 32
+fail_on_revert = true
+
+# Deep fuzz and invariant runs for the PR `deep` job (`npm run test:deep`).
+[profile.ci-deep]
 verbosity = 3
 
-[profile.lite]
+[profile.ci-deep.fuzz]
+runs = 10_000
+
+[profile.ci-deep.invariant]
+runs = 512
+depth = 256
+timeout = 120
+fail_on_revert = true
+
+# The only profile with ffi: the vault against reference-model/vault_model.py.
+[profile.diff]
+ffi = true
+match_path = "test/diff/**"
+no_match_path = "test/fork/**"   # overrides the inherited exclusion of test/diff
+
+# Light profile for `npm run mutation`.
+[profile.mutation]
 optimizer = false
+no_match_path = "test/{fork,diff}/**"
+
+[profile.mutation.fuzz]
+runs = 64
+
+[profile.mutation.invariant]
+runs = 16
+depth = 16
+fail_on_revert = true
+
+[lint]
+ignore = ["test/**"]   # attacker mocks and the Chimera harness use flagged patterns
 
 [fmt]
 line_length = 120
@@ -34,5 +73,3 @@ sepolia = "${SEPOLIA_RPC_URL}"
 [etherscan]
 mainnet = { key = "${ETHERSCAN_API_KEY}" }
 sepolia = { key = "${ETHERSCAN_API_KEY}" }
-
-# See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
