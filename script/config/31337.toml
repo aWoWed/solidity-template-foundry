@@ -1,6 +1,11 @@
 # Local Anvil chain (`npm run chain`, then `npm run deploy:local`).
-# The pending owner is Anvil account #1, which accepts with `cast send --unlocked`.
+# Do not copy this file for a production chain. Copy 1.toml instead.
 chain_id = 31337
+# owner = "safe" (the default when absent): `safe` becomes the pending owner and must call acceptOwnership().
+# owner = "deployer": the broadcasting account owns the vault.
+# Deployer mode ignores the Safe lines below, but they must be present.
+owner = "deployer"
+# With `owner = "safe"`, the pending owner is Anvil account #1, which accepts with `cast send --unlocked`.
 safe = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
 require_safe_code = false
 placeholder = false

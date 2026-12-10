@@ -206,9 +206,9 @@ L2s often trail mainnet forks. For an L2, set `evm_version` to the newest fork t
 
 ## Deploy-script checks
 
-A wrong `safe` with code passes the code check, but nobody can call `acceptOwnership()` through it. The vault never gets an owner. The shipped mainnet and Sepolia configs use such an address: the Safe v1.4.1 singleton, which has code but no owners.
+A wrong `safe` with code passes the code check, but nobody can call `acceptOwnership()` through it. The vault never gets an owner. The shipped mainnet and Sepolia configs use such an address, the Safe v1.4.1 singleton. It has code but no owners.
 
-Every check that runs before a broadcast or after the deploy is a custom error declared at the top of `script/DeployVault.s.sol`: `PlaceholderSafe`, `ChainIdMismatch`, `SafeIsZeroAddress`, `SafeHasNoCode`, `NotASafeWallet`, `DeployerIsSafe` and `PostDeployCheckFailed()`. `run()` and the functions below it show when each one fires. `PlaceholderSafe` fires only when the run broadcasts or resumes, so a dry run with a shipped config passes it.
+Every check that runs before a broadcast or after the deploy is a custom error declared at the top of `script/DeployVault.s.sol`: `UnknownOwnerMode`, `PlaceholderSafe`, `ChainIdMismatch`, `SafeIsZeroAddress`, `SafeHasNoCode`, `NotASafeWallet`, `DeployerIsSafe`, `DeployerModeOnMainnet` and `PostDeployCheckFailed()`. `run()` and the functions below it show when each one fires. `PlaceholderSafe` fires only when the run broadcasts or resumes, so a dry run with a shipped config passes it.
 
 Flipping only the placeholder flag on a shipped config still fails, because the singleton reports no owners. The Safe-shape check is only a typo guard, not authentication. Any contract that answers `getThreshold()` and `getOwners()` that way passes it.
 

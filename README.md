@@ -112,9 +112,14 @@ Pins are bumped by hand. [SECURITY_TOOLS.md](SECURITY_TOOLS.md#bumping-a-pin) li
 
 ## Deploy
 
-`script/DeployVault.s.sol` never reads a key. The signer comes from the command line. The vault's first owner is a Safe, which has to accept ownership in a transaction of its own.
+`script/DeployVault.s.sol` takes its signer from the command line and never reads a key. The `owner` key in `script/config/<chainId>.toml` sets who owns the vault:
 
-1. Put your Safe in `script/config/<chainId>.toml` and set `placeholder = false`. The shipped mainnet and Sepolia configs set `placeholder = true`, so a broadcast with them reverts with `PlaceholderSafe`.
+- `owner = "safe"` is the default when the key is absent. The vault's first owner is a Safe, which has to accept ownership in a transaction of its own. Use it for production, as the shipped mainnet config does.
+- With `owner = "deployer"` the broadcasting account owns the vault when the script finishes. No Safe check runs. It is an interim single-key owner for testnets and local runs, as in the shipped Sepolia and local configs. On chain 1 it reverts with `DeployerModeOnMainnet`.
+
+Any other value reverts with `UnknownOwnerMode`. The steps below deploy in Safe mode.
+
+1. Put your Safe in `script/config/<chainId>.toml`, set `owner = "safe"` and `placeholder = false`. The shipped mainnet and Sepolia configs set `placeholder = true`, so a Safe-mode broadcast with them reverts with `PlaceholderSafe`.
 2. Import the deployer key once into an encrypted keystore: `cast wallet import deployer --interactive`.
 3. Set `SEPOLIA_RPC_URL` and `ETHERSCAN_API_KEY` in `.env`. Do a dry run first by leaving out `--broadcast`, then run:
    ```sh
@@ -124,9 +129,21 @@ Pins are bumped by hand. [SECURITY_TOOLS.md](SECURITY_TOOLS.md#bumping-a-pin) li
 4. Before the Safe signs, check that the vault address matches `broadcast/DeployVault.s.sol/<chainId>/run-latest.json`, its source is verified on the explorer and `pendingOwner()` returns the Safe. Then open Transaction Builder in the Safe UI and call `acceptOwnership()` on the vault.
 5. Confirm that `cast call <vault> "owner()(address)" --rpc-url sepolia` returns the Safe.
 
+Deployer mode needs only steps 2 and 3. The config still needs its Safe lines, but this mode ignores them. To hand the vault to a Safe later, call `transferOwnership(<safe>)` from the deployer, then have the Safe call `acceptOwnership()` as in step 4:
+
+```sh
+cast send <vault> "transferOwnership(address)" <safe> --rpc-url sepolia --account deployer
+```
+
 The script checks the config before it broadcasts and the vault after it deploys, reverting on any failure. Each check is a custom error in `script/DeployVault.s.sol`. [SECURITY_TOOLS.md](SECURITY_TOOLS.md#deploy-script-checks) has what the code cannot tell you about them.
 
-To try it locally, start `npm run chain` and run `npm run deploy:local` in a second shell. Then accept ownership with Anvil account #1:
+To try it locally, start `npm run chain` and run `npm run deploy:local` in a second shell. The local config uses `owner = "deployer"`, so Anvil account #0 owns the vault as soon as the script finishes. Check it with:
+
+```sh
+cast call <vault> "owner()(address)" --rpc-url http://127.0.0.1:8545
+```
+
+To try Safe mode locally, set `owner = "safe"` in `script/config/31337.toml`, then accept ownership with Anvil account #1, the pending owner:
 
 ```sh
 cast send --unlocked --from 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 <vault> "acceptOwnership()" --rpc-url http://127.0.0.1:8545
@@ -174,7 +191,7 @@ GitHub copies the files but not the settings or secrets. Do this once, right aft
 3. Protect `main` with a ruleset: require the PR-tier checks (`check`, `deep`, `slither`, `upload-sarif`, `zizmor`, `certora`), block force pushes and block deletion.
 4. In the Actions settings, require actions pinned to a full commit SHA, allow only the actions the workflows use and require approval for workflows from fork pull requests.
 5. Add the secrets the `fork` and `certora` jobs need: `gh secret set MAINNET_RPC_URL` (an archive node) and `gh secret set CERTORAKEY`. A pull request from a branch of the repo runs the `certora` job with the key before anyone has reviewed it. Fork pull requests never get the key.
-6. Replace the Safe in `script/config/1.toml` and `script/config/11155111.toml`, then set `placeholder = false`.
+6. Replace the Safe in `script/config/1.toml` and `script/config/11155111.toml`, then set `placeholder = false`. Sepolia ships with `owner = "deployer"`. Switch it to `owner = "safe"` once your Safe is in place.
 7. In a private repo, the `upload-sarif` job needs GitHub Code Security. Without it, remove that job, keep the SARIF artifact and take `upload-sarif` out of the ruleset from step 3.
 
 Then, from time to time:
@@ -187,4 +204,6 @@ Then, from time to time:
   git diff HEAD template/main -- .devcontainer compose.yaml package.json .github foundry.toml echidna.yaml medusa.json slither.config.json
   ```
 
-When your own contracts land, delete `src/SampleVault.sol`, its interface `src/interfaces/ISampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`), `test/diff/SampleVaultDiff.t.sol`, `test/gas/SampleVault.gas.t.sol` and `snapshots/SampleVault.json`. Write gas tests for your contracts in `test/gas/` and regenerate `snapshots/` with `npm run gas:snapshot`. Rewrite `test/setup/VaultFixture.sol` for your contracts but keep `test/setup/BaseTest.sol` and `test/helpers/`. The Chimera harness gets rewritten, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model too and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.
+When your own contracts land, delete `src/SampleVault.sol`, its interface `src/interfaces/ISampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`), `test/diff/SampleVaultDiff.t.sol`, `test/gas/SampleVault.gas.t.sol` and `snapshots/SampleVault.json`. Write gas tests for your contracts in `test/gas/` and regenerate `snapshots/` with `npm run gas:snapshot`.
+
+Rewrite `test/setup/VaultFixture.sol` for your contracts but keep `test/setup/BaseTest.sol` and `test/helpers/`. The Chimera harness gets rewritten too, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model as well and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()`, `parseConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.
