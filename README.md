@@ -51,7 +51,7 @@ These run natively and need Foundry:
 
 | Script | What it does |
 |---|---|
-| `test` | `forge test`: unit, fuzz, invariant, proof and deploy-script suites. The fork suite skips without an RPC URL |
+| `test` | `forge test`: unit, fuzz, invariant, proof, deploy-script and helper self-test suites. The fork suite skips without an RPC URL |
 | `test:deep` | Profile `ci-deep`: 10,000 fuzz runs, invariants at depth 256 for 120 s each |
 | `test:fork` | The real deploy script on a mainnet fork. Needs an archive `MAINNET_RPC_URL` |
 | `deploy:local` | Deploys to `chain` from unlocked Anvil account #0, with no key involved |
@@ -86,7 +86,7 @@ Tool flags go after `--`, for example `npm run medusa -- --timeout 60`.
 | `zizmor` | `npm run zizmor` | 8 min |
 | `certora` | On every pull request. It runs `npm run certora` only when the PR touches `src/`, `certora/`, `foundry.toml`, `compose.yaml`, the Dockerfile or a Python lock | 30 min |
 
-`nightly.yml` runs at 03:00 UTC and on manual dispatch. A pull request triggers it too when it changes a path listed under `pull_request.paths` in `nightly.yml`. That list covers tooling, configs, scripts, libraries and the `test/recon`, `test/diff` and `test/fork` folders. `src/` is left out on purpose, so the nightly jobs see a contract-only change only after it merges. None of the nightly jobs is a required check.
+`nightly.yml` runs at 03:00 UTC and on manual dispatch. A pull request also triggers it when it touches a path under `pull_request.paths` in `nightly.yml`: tooling, configs, scripts, libraries and the `test/recon`, `test/diff`, `test/fork`, `test/setup` and `test/helpers` folders. `src/` is left out on purpose, so a contract-only change reaches the nightly jobs after it merges. None of them is a required check.
 
 | Job | Runs | Cap |
 |---|---|---|
@@ -125,8 +125,10 @@ cast send --unlocked --from 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 <vault> "
 ## Conventions
 
 - Exact pragma `0.8.39`, the same as `solc` in `foundry.toml`.
-- NatSpec on every external and public function in `src/`. It is optional in `script/`.
-- Private and internal names in `src/` and `script/` start with `_`. Tests keep their own names.
+- NatSpec on every external and public function in `src/`, on the interface, with `@inheritdoc` in the contract. In `script/` it is optional and covers `run()` and the checks that aren't obvious.
+- Private and internal names in `src/`, `script/` and the test helpers start with `_`.
+- Test names follow `test_<fn>_<behaviour>`. A revert test is `test_<fn>_revertsWith_<Error>`, with an optional `_<condition>` suffix; `<Error>` is the custom error or the `stdError` name of a panic. Fuzz tests take the same two shapes with a `testFuzz_` prefix. The Chimera `invariant_*` and `testFuzz_prove_*` names keep their form.
+- `test/setup/BaseTest.sol` holds the shared actors, their labels, the funding constant and the helpers. `test/setup/VaultFixture.sol` deploys the vault and funds the actors. Vault suites inherit the fixture; suites that deploy their own contracts or run on a fork inherit `BaseTest`. Each helper in `test/helpers/` has a self-test in a `.t.sol` file beside it.
 - Custom errors instead of revert strings.
 - Conventional Commits: `type(scope): subject`, 100 characters at most.
 - A lint suppression carries its reason: `// forge-lint: disable-next-line(<id>) -- <reason>`.
@@ -154,4 +156,4 @@ Then, from time to time:
   git diff HEAD template/main -- .devcontainer compose.yaml package.json .github foundry.toml echidna.yaml medusa.json slither.config.json
   ```
 
-When your own contracts land, delete `src/SampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`) and `test/diff/SampleVaultDiff.t.sol`. The Chimera harness gets rewritten, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model too and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.
+When your own contracts land, delete `src/SampleVault.sol`, its interface `src/interfaces/ISampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`) and `test/diff/SampleVaultDiff.t.sol`. Rewrite `test/setup/VaultFixture.sol` for your contracts but keep `test/setup/BaseTest.sol` and `test/helpers/`. The Chimera harness gets rewritten, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model too and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.

@@ -4,6 +4,7 @@ pragma solidity 0.8.39;
 import { BaseTargetFunctions } from "@chimera/BaseTargetFunctions.sol";
 import { vm } from "@chimera/Hevm.sol";
 import { SampleVault } from "../../src/SampleVault.sol";
+import { ISampleVault } from "../../src/interfaces/ISampleVault.sol";
 import { Properties } from "./Properties.sol";
 
 // must-succeed calls use t(ok, ...), fuzzers discard plain reverts
@@ -20,7 +21,7 @@ abstract contract TargetFunctions is BaseTargetFunctions, Properties {
         (bool ok, bytes memory ret) = address(vault).call{ value: amount }(abi.encodeCall(SampleVault.deposit, ()));
 
         if (ghostPaused) {
-            t(!ok && bytes4(ret) == SampleVault.DepositsArePaused.selector, "paused deposit did not revert as paused");
+            t(!ok && bytes4(ret) == ISampleVault.DepositsArePaused.selector, "paused deposit did not revert as paused");
         } else {
             t(ok, "deposit failed");
             ghostBalance[actor] += amount;

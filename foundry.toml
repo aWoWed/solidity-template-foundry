@@ -45,7 +45,7 @@ no_match_path = "test/fork/**"   # overrides the inherited exclusion of test/dif
 # Light profile for `npm run mutation`.
 [profile.mutation]
 optimizer = false
-no_match_path = "test/{fork,diff}/**"
+no_match_path = "test/{fork,diff,helpers}/**"   # helper self-tests cannot kill src/ mutants
 
 [profile.mutation.fuzz]
 runs = 64
