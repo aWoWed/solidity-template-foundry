@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import { Test } from "forge-std/Test.sol";
 import { DeployVault, DeployConfig } from "../../script/DeployVault.s.sol";
 import { SampleVault } from "../../src/SampleVault.sol";
 import { MockSafe } from "../mocks/MockSafe.sol";
+import { BaseTest } from "../setup/BaseTest.sol";
 
 // placeholder guard needs --broadcast, nightly deploy-guard covers it
 // mainnet fork run: test/fork/DeployVault.fork.t.sol
-contract DeployVaultTest is Test {
+contract DeployVaultTest is BaseTest {
     // Anvil account #1, the pending owner in script/config/31337.toml.
     address internal constant ANVIL_SAFE = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8;
 
@@ -18,7 +18,7 @@ contract DeployVaultTest is Test {
         script = new DeployVault();
     }
 
-    function test_Run_DeploysOnLocalChain() public {
+    function test_run_deploysOnLocalChain() public {
         SampleVault vault = script.run();
 
         assertGt(address(vault).code.length, 0);
@@ -28,7 +28,7 @@ contract DeployVaultTest is Test {
         assertEq(vault.totalDeposits(), 0);
     }
 
-    function test_SafeAcceptsOwnership_Local() public {
+    function test_run_safeAcceptsOwnershipLocally() public {
         SampleVault vault = script.run();
         DeployConfig memory cfg = script.loadConfig();
 
@@ -40,7 +40,7 @@ contract DeployVaultTest is Test {
     }
 
     // mainnet config, but its Safe has no code here
-    function test_RevertWhen_SafeHasNoCode() public {
+    function test_run_revertsWith_SafeHasNoCode() public {
         vm.chainId(1);
         DeployConfig memory cfg = script.loadConfig();
 
@@ -48,7 +48,7 @@ contract DeployVaultTest is Test {
         script.run();
     }
 
-    function test_RevertWhen_ChainIdMismatch() public {
+    function test_deploy_revertsWith_ChainIdMismatch() public {
         DeployConfig memory cfg = script.loadConfig();
         cfg.chainId = 1;
 
@@ -56,7 +56,7 @@ contract DeployVaultTest is Test {
         script.deploy(cfg);
     }
 
-    function test_RevertWhen_SafeIsZeroAddress() public {
+    function test_deploy_revertsWith_SafeIsZeroAddress() public {
         DeployConfig memory cfg = script.loadConfig();
         cfg.safe = address(0);
 
@@ -65,34 +65,29 @@ contract DeployVaultTest is Test {
     }
 
     // singleton shape (threshold 1, no owners), placeholder flag cleared
-    function test_RevertWhen_NotASafeWallet_FlippedPlaceholderFlag() public {
+    function test_deploy_revertsWith_NotASafeWallet() public {
         MockSafe singletonLike = new MockSafe(1, new address[](0));
-        DeployConfig memory cfg = _safeConfig(address(singletonLike));
 
         vm.expectRevert(abi.encodeWithSelector(DeployVault.NotASafeWallet.selector, address(singletonLike)));
-        script.deploy(cfg);
-    }
+        script.deploy(_safeConfig(address(singletonLike)));
 
-    function test_RevertWhen_SafeShape_ZeroThreshold() public {
         address[] memory owners = new address[](1);
-        owners[0] = makeAddr("owner");
+        owners[0] = alice;
         MockSafe noThreshold = new MockSafe(0, owners);
 
         vm.expectRevert(abi.encodeWithSelector(DeployVault.NotASafeWallet.selector, address(noThreshold)));
         script.deploy(_safeConfig(address(noThreshold)));
-    }
 
-    function test_RevertWhen_SafeShape_NoSafeInterface() public {
         address notASafe = address(new SampleVault(ANVIL_SAFE));
 
         vm.expectRevert(abi.encodeWithSelector(DeployVault.NotASafeWallet.selector, notASafe));
         script.deploy(_safeConfig(notASafe));
     }
 
-    function test_Deploy_AcceptsSafeShapedOwner() public {
+    function test_deploy_acceptsSafeShapedOwner() public {
         address[] memory owners = new address[](2);
-        owners[0] = makeAddr("signer1");
-        owners[1] = makeAddr("signer2");
+        owners[0] = alice;
+        owners[1] = bob;
         MockSafe safe = new MockSafe(1, owners);
 
         SampleVault vault = script.deploy(_safeConfig(address(safe)));
@@ -102,7 +97,7 @@ contract DeployVaultTest is Test {
     }
 
     // no key and no --sender: the broadcaster is tx.origin
-    function test_RevertWhen_DeployerIsSafe() public {
+    function test_deploy_revertsWith_DeployerIsSafe() public {
         DeployConfig memory cfg = script.loadConfig();
         cfg.safe = tx.origin;
 
@@ -112,10 +107,10 @@ contract DeployVaultTest is Test {
 
     // next CREATE address mocked to report another pendingOwner
     // etch: mockCall's leftover code would block the CREATE
-    function test_RevertWhen_PostDeployCheckFailed() public {
+    function test_deploy_revertsWith_PostDeployCheckFailed() public {
         DeployConfig memory cfg = script.loadConfig();
         address next = vm.computeCreateAddress(tx.origin, vm.getNonce(tx.origin));
-        vm.mockCall(next, abi.encodeCall(SampleVault.pendingOwner, ()), abi.encode(makeAddr("someoneElse")));
+        vm.mockCall(next, abi.encodeCall(SampleVault.pendingOwner, ()), abi.encode(carol));
         vm.etch(next, "");
 
         vm.expectRevert(DeployVault.PostDeployCheckFailed.selector);

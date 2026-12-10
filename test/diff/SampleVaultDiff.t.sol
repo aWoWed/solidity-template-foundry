@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import { Test } from "forge-std/Test.sol";
-import { SampleVault } from "../../src/SampleVault.sol";
+import { VaultFixture } from "../setup/VaultFixture.sol";
 
 // differential fuzz against reference-model/vault_model.py
 // needs ffi (diff profile)
-contract SampleVaultDiffTest is Test {
+contract SampleVaultDiffTest is VaultFixture {
     // mirrors the model's input
     struct Op {
         // 0 deposit, 1 withdraw, 2 owner pause, 3 actor pause
@@ -16,24 +15,18 @@ contract SampleVaultDiffTest is Test {
         bool flag;
     }
 
-    address internal constant OWNER = address(0xA11CE);
     uint256 internal constant MAX_OPS = 16;
     uint256 internal constant MAX_AMOUNT = 1000 ether;
 
-    SampleVault internal vault;
-    address[3] internal actors = [address(0x10000), address(0x20000), address(0x30000)];
+    address[3] internal actors;
 
-    function setUp() public {
-        vault = new SampleVault(OWNER);
-        vm.prank(OWNER);
-        vault.acceptOwnership();
-        for (uint256 k; k < actors.length; ++k) {
-            // Deposits of "the current balance" can double a balance each step, so fund far beyond 16 ops.
-            vm.deal(actors[k], type(uint128).max);
-        }
+    function setUp() public override {
+        super.setUp();
+        _acceptOwnership();
+        actors = [alice, bob, carol];
     }
 
-    function testDiff_OpSequence(uint256[16] memory seeds, uint8 len) public {
+    function testFuzz_opSequence_matchesModel(uint256[16] memory seeds, uint8 len) public {
         uint256 n = bound(len, 1, MAX_OPS);
         Op[] memory ops = new Op[](n);
         bool[] memory oks = new bool[](n);
@@ -63,6 +56,11 @@ contract SampleVaultDiffTest is Test {
         }
     }
 
+    // full-balance deposits can double a balance every op
+    function _actorFunding() internal pure override returns (uint256) {
+        return type(uint128).max;
+    }
+
     function _amount(uint256 s, uint256 balance) internal pure returns (uint256) {
         uint256 pick = s % 8;
         if (pick == 0) return 0;
@@ -89,7 +87,7 @@ contract SampleVaultDiffTest is Test {
                 return false;
             }
         }
-        vm.prank(op.kind == 2 ? OWNER : actor);
+        vm.prank(op.kind == 2 ? SAFE : actor);
         try vault.setDepositsPaused(op.flag) {
             return true;
         } catch {

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import { Test } from "forge-std/Test.sol";
 import { DeployVault, DeployConfig } from "../../script/DeployVault.s.sol";
 import { SampleVault } from "../../src/SampleVault.sol";
+import { BaseTest } from "../setup/BaseTest.sol";
 
 // real deploy script on a mainnet fork (archive RPC)
 // skipped without MAINNET_RPC_URL, a failure under FORK_REQUIRED=true (CI)
-contract DeployVaultForkTest is Test {
+contract DeployVaultForkTest is BaseTest {
     // Safe v1.4.1 singleton (safe-global/safe-deployments v1.4.1/safe.json): has code, not a wallet
     address internal constant SAFE_SINGLETON = 0x41675C099F32341bf84BFc5382aF534df5C7461a;
     uint256 internal constant FORK_BLOCK = 26_590_000;
@@ -27,7 +27,7 @@ contract DeployVaultForkTest is Test {
     }
 
     // mainnet config names the singleton, the prank covers just the handoff
-    function test_Fork_RunRealScript_ConfiguredAddressAccepts() public {
+    function test_run_configuredAddressAcceptsOnFork() public {
         DeployConfig memory cfg = script.loadConfig();
         SampleVault vault = script.run();
         assertEq(vault.pendingOwner(), cfg.safe);
@@ -39,7 +39,7 @@ contract DeployVaultForkTest is Test {
     }
 
     // singleton with the placeholder flag cleared still fails
-    function test_Fork_RevertWhen_RealSingletonNotPlaceholder() public {
+    function test_deploy_revertsWith_NotASafeWallet_realSingleton() public {
         DeployConfig memory cfg =
             DeployConfig({ chainId: block.chainid, safe: SAFE_SINGLETON, requireSafeCode: true, placeholder: false });
 

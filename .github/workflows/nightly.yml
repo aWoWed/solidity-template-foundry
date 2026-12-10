@@ -20,6 +20,8 @@ on:
       - test/recon/**
       - test/diff/**
       - test/fork/**
+      - test/setup/**
+      - test/helpers/**
       - script/**
       - lib/**
       - foundry.lock

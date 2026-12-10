@@ -72,16 +72,17 @@ Echidna and Medusa also compile through crytic-compile, so a bump to it touches 
 
 `npm test` runs these suites under the default profile:
 
-- `test/unit/SampleVault.t.sol`: every function, revert and event; reentrancy through a re-entering receiver; bounded fuzz tests.
-- `test/recon/CryticToFoundry.sol`: the four Chimera properties as invariants, with `targetSelector` limited to the eight handlers.
-- `test/recon/ProofsToFoundry.t.sol`: each Echidna proof body run with concrete fuzz inputs.
-- `test/script/DeployVault.t.sol`: the deploy script offline.
+- `test/unit/SampleVault.t.sol` covers every function, revert and event. It also has reentrancy tests with a re-entering receiver and bounded fuzz tests.
+- `test/recon/CryticToFoundry.sol` runs the four Chimera properties as invariants, with `targetSelector` limited to the eight handlers.
+- `test/recon/ProofsToFoundry.t.sol` runs each Echidna proof body with concrete fuzz inputs.
+- `test/script/DeployVault.t.sol` tests the deploy script offline.
+- `test/helpers/*.t.sol` self-test the shared helpers. A helper that must fail is called through a harness so the test can expect the revert.
 
 `npm run test:deep` (CI `deep` job) runs them under `ci-deep`. With `timeout` set, forge keeps each invariant campaign going for the full 120 s, far past 512 runs. When the contracts change, update the `bound()` ranges and the handler list in `CryticToFoundry`'s `targetSelector`.
 
 The nightly `fuzz` job runs them under `nightly` with a new random seed. That profile raises `max_test_rejects`, which keeps the `vm.assume` calls in `ProofsToFoundry` under forge's reject cap at 100,000 runs.
 
-Read-only reentrancy, where a callback reads a view while state is half updated, has no window here: `withdraw` debits before it sends ETH. `test_ViewsConsistentDuringWithdrawCallback` checks this by reading `totalDeposits()` and the vault's ETH balance from inside the withdrawal callback.
+Read-only reentrancy, where a callback reads a view while state is half updated, has no window here: `withdraw` debits before it sends ETH. `test_withdraw_viewsConsistentDuringCallback` checks this by reading `totalDeposits()` and the vault's ETH balance from inside the withdrawal callback.
 
 One forge 1.10.1 quirk: with `fail_on_revert = true`, a failed `t()` inside a handler shows up as `failed to set up invariant testing environment: call reverted`, without a call sequence. The real reason is on the `{"event":"failure","failure_type":"handler_assertion",...}` line printed just before it.
 
@@ -135,7 +136,7 @@ ffi is switched on per profile, not per code path, so any test under the `diff` 
 
 forge exits 0 even when mutants survive, so read the `MUTATION TESTING RESULTS` block and not the exit code. Kill each survivor with a better test or add it to [Known equivalent mutants](#known-equivalent-mutants). Compare the survivors with that table after every run.
 
-The vault gives 84 mutants: 81 killed and 3 survivors, all equivalent. The first run also found a real gap: `msg.sender != pending` in `acceptOwnership` mutated to `>` survived, because every test caller had an address above the pending owner. `test_RevertWhen_NonPendingAcceptsOwnership` now tries callers just below and just above it.
+The vault gives 84 mutants: 81 killed and 3 survivors, all equivalent. The first run also found a real gap. `msg.sender != pending` in `acceptOwnership` mutated to `>` survived, because every test caller had an address above the pending owner. `test_acceptOwnership_revertsWith_Unauthorized_nonPending` now tries callers just below and just above it.
 
 The workers use the system temp directory, where a crashed run leaves `forge_mutation_*` directories behind. Delete them.
 
@@ -165,9 +166,9 @@ Survivors no test can kill, because the mutant behaves exactly like the original
 
 | Location | Mutation | Why it is equivalent |
 |---|---|---|
-| `src/SampleVault.sol:41` | `initialPendingOwner == address(0)` → `initialPendingOwner <= address(0)` | No address is below `address(0)`. |
-| `src/SampleVault.sol:49` | `msg.value == 0` → `msg.value <= 0` | `msg.value` is unsigned. |
-| `src/SampleVault.sol:60` | `amount == 0` → `amount <= 0` | `amount` is a `uint256`. |
+| `src/SampleVault.sol:23` | `initialPendingOwner == address(0)` → `initialPendingOwner <= address(0)` | No address is below `address(0)`. |
+| `src/SampleVault.sol:31` | `msg.value == 0` → `msg.value <= 0` | `msg.value` is unsigned. |
+| `src/SampleVault.sol:41` | `amount == 0` → `amount <= 0` | `amount` is a `uint256`. |
 
 ## EVM version
 
