@@ -55,7 +55,8 @@ These run natively and need Foundry:
 | `test:deep` | Profile `ci-deep`: 10,000 fuzz runs, invariants at depth 256 for 120 s each |
 | `test:fork` | The real deploy script on a mainnet fork. Needs an archive `MAINNET_RPC_URL` |
 | `deploy:local` | Deploys to `chain` from unlocked Anvil account #0, with no key involved |
-| `check` | The PR gate: fmt, lint, `forge build --locked --sizes` and `forge test` |
+| `check` | The PR gate: fmt, lint, `forge build --locked --sizes`, `forge test` and the gas check |
+| `gas:snapshot` | Profile `gas`: runs `test/gas/` and rewrites `snapshots/` |
 | `mutation` | `forge test --mutate` with the `mutation` profile. `-- src/X.sol` scopes it to one file |
 
 `build`, `clean`, `coverage`, `gas-report`, `format`, `format:check` and `lint` each wrap a single forge command (the flags are in `package.json`). `chain` starts `anvil`. `prepare` runs on `npm install` and sets the hooks path.
@@ -73,6 +74,8 @@ These start the container:
 | `zizmor` | Audits the workflows |
 
 Tool flags go after `--`, for example `npm run medusa -- --timeout 60`.
+
+`test/gas/` records the gas of each state-changing vault call in `snapshots/SampleVault.json`. `npm run check` writes fresh snapshots to `cache/gas-check` and fails on any changed, added, removed or stale entry. If the change is intended, run `npm run gas:snapshot` and commit the JSON. `gas:snapshot` doesn't delete a snapshot file that no test writes any longer, so delete that file by hand when the check reports it.
 
 ## CI tiers
 
@@ -92,7 +95,8 @@ Tool flags go after `--`, for example `npm run medusa -- --timeout 60`.
 |---|---|---|
 | `medusa`, `echidna-fuzz` | 1,800 s campaigns with cached corpora | 45 min each |
 | `mutation` | `npm run mutation`. Report only: the log is the `mutation-log` artifact and survivors don't fail the job | 60 min |
-| `diff` | `npm run test:diff` | 20 min |
+| `fuzz` | `forge test --profile nightly -j 4` with a random `--fuzz-seed`: 100,000 fuzz runs, invariants with 512 runs at depth 256 for 120 s each. The job summary has the replay command | 20 min |
+| `diff` | `npm run test:diff -- -j 4` with a random `--fuzz-seed`, 256 runs. Same job summary as `fuzz` | 20 min |
 | `fork` | `npm run test:fork` with `FORK_REQUIRED=true`, only when `MAINNET_RPC_URL` exists | 20 min |
 | `certora` | `npm run certora`. Schedule and dispatch only. Pull requests get the `ci.yml` job | 60 min |
 | `deploy-guard` | Writes a throwaway placeholder config for chain 4242 and broadcasts the deploy script to a local Anvil on that chain. Passes only on a `PlaceholderSafe` revert with no broadcast record | 5 min |
@@ -156,4 +160,4 @@ Then, from time to time:
   git diff HEAD template/main -- .devcontainer compose.yaml package.json .github foundry.toml echidna.yaml medusa.json slither.config.json
   ```
 
-When your own contracts land, delete `src/SampleVault.sol`, its interface `src/interfaces/ISampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`) and `test/diff/SampleVaultDiff.t.sol`. Rewrite `test/setup/VaultFixture.sol` for your contracts but keep `test/setup/BaseTest.sol` and `test/helpers/`. The Chimera harness gets rewritten, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model too and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.
+When your own contracts land, delete `src/SampleVault.sol`, its interface `src/interfaces/ISampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol`), `test/diff/SampleVaultDiff.t.sol`, `test/gas/SampleVault.gas.t.sol` and `snapshots/SampleVault.json`. Write gas tests for your contracts in `test/gas/` and regenerate `snapshots/` with `npm run gas:snapshot`. Rewrite `test/setup/VaultFixture.sol` for your contracts but keep `test/setup/BaseTest.sol` and `test/helpers/`. The Chimera harness gets rewritten, but its four entry points stay: `CryticTester`, `CryticToFoundry`, `CryticProofs` and `ProofsToFoundry`. Rewrite the model too and empty the [known equivalent mutants](SECURITY_TOOLS.md#known-equivalent-mutants) table. Each core contract should get its own Certora conf and spec, each with its own `certora:<name>` script. In `script/DeployVault.s.sol`, keep `loadConfig()` and every check that runs before the deploy, then rewrite the rest for your contracts.
