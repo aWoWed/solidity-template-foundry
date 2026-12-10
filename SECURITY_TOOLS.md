@@ -205,7 +205,7 @@ L2s often trail mainnet forks. For an L2, set `evm_version` to the newest fork t
 
 ## Deploy-script checks
 
-A wrong `safe` with code passes the code check, but nobody can call `acceptOwnership()` through it. The vault never gets an owner. The shipped mainnet and Sepolia configs use such an address: the Safe v1.4.1 singleton, which has code but no owners.
+A wrong `safe` with code passes the code check, but nobody can call `acceptOwnership()` through it. The vault never gets an owner. The shipped mainnet and Sepolia configs use such an address, the Safe v1.4.1 singleton. It has code but no owners.
 
 `run()` and the functions below it in `script/DeployVault.s.sol` show when each check fires. `PlaceholderSafe` fires only when the run broadcasts or resumes, so a dry run with a shipped config passes it.
 

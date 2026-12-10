@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import { DeployVault, DeployConfig } from "../../script/DeployVault.s.sol";
+import { DeployVault, DeployConfig, OwnerMode } from "../../script/DeployVault.s.sol";
 import { SampleVault } from "../../src/SampleVault.sol";
 import { BaseTest } from "../setup/BaseTest.sol";
 
@@ -40,8 +40,13 @@ contract DeployVaultForkTest is BaseTest {
 
     // singleton with the placeholder flag cleared still fails
     function test_deploy_revertsWith_NotASafeWallet_realSingleton() public {
-        DeployConfig memory cfg =
-            DeployConfig({ chainId: block.chainid, safe: SAFE_SINGLETON, requireSafeCode: true, placeholder: false });
+        DeployConfig memory cfg = DeployConfig({
+            chainId: block.chainid,
+            ownerMode: OwnerMode.Safe,
+            safe: SAFE_SINGLETON,
+            requireSafeCode: true,
+            placeholder: false
+        });
 
         vm.expectRevert(abi.encodeWithSelector(DeployVault.NotASafeWallet.selector, SAFE_SINGLETON));
         script.deploy(cfg);

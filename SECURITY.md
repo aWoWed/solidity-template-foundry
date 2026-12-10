@@ -18,7 +18,7 @@ Go through this list for every production deploy, on the exact commit you are ab
 - [ ] A dry run without `--broadcast` against the target RPC passes.
 - [ ] `evm_version` in `foundry.toml` is supported by the target chain.
 - [ ] The signer is a keystore (`--account`) or a hardware wallet (`--ledger`/`--trezor`), never a raw private key.
-- [ ] `script/config/<chainId>.toml` has `placeholder = false` and a `safe` whose owners and threshold you checked on the target chain's explorer.
+- [ ] `script/config/<chainId>.toml` has `owner = "safe"`, `placeholder = false` and a `safe` whose owners and threshold you checked on the target chain's explorer. `owner = "deployer"` is for testnets and local runs only.
 - [ ] The Safe signers are ready to sign `acceptOwnership()` right after the deploy, once the checks in [README Deploy step 4](README.md#deploy) pass.
 - [ ] Mutation survivors are reviewed and `## Known equivalent mutants` in SECURITY_TOOLS.md is current.
 - [ ] For value-critical contracts, Certora has run at spec freeze with every rule verified.
