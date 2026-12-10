@@ -122,6 +122,53 @@ jobs:
           path: mutation.log
           if-no-files-found: error
 
+  # 100,000 fuzz runs with a new random seed each run. The job summary has the commit and the replay command.
+  # -j 4 fixes how forge splits the runs across workers, so the replay matches on any machine.
+  fuzz:
+    name: fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: Pick a fuzz seed
+        id: seed
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          seed="0x$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Forge fuzz: 100,000 runs"
+            echo ""
+            echo "Commit: \`$GITHUB_SHA\`"
+            if [ -n "$PR_HEAD" ]; then echo ""; echo "PR head: \`$PR_HEAD\` (the commit above is GitHub's temporary merge commit)"; fi
+            echo ""
+            echo "Replay: \`forge test --profile nightly -j 4 --fuzz-seed $seed\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::fuzz seed $seed"
+      - name: Forge fuzz (nightly profile)
+        timeout-minutes: 17
+        env:
+          FUZZ_SEED: ${{ steps.seed.outputs.seed }}
+        run: forge test --profile nightly -j 4 --fuzz-seed "$FUZZ_SEED"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() || cancelled()   # a timeout is a cancel
+        with:
+          name: fuzz-failures
+          path: |
+            cache/fuzz
+            cache/invariant
+          if-no-files-found: ignore
+
+  # 256 differential runs with a new random seed each run. Same summary and -j 4 as `fuzz`.
   diff:
     name: diff
     runs-on: ubuntu-latest
@@ -131,8 +178,34 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      - name: Pick a fuzz seed
+        id: seed
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          seed="0x$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Differential fuzzing"
+            echo ""
+            echo "Commit: \`$GITHUB_SHA\`"
+            if [ -n "$PR_HEAD" ]; then echo ""; echo "PR head: \`$PR_HEAD\` (the commit above is GitHub's temporary merge commit)"; fi
+            echo ""
+            echo "Replay: \`npm run test:diff -- -j 4 --fuzz-seed $seed\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::diff seed $seed"
       - name: Differential fuzzing against reference-model/ (in the container)
-        run: CONTAINER_USER="$(id -u):$(id -g)" npm run test:diff
+        timeout-minutes: 17
+        env:
+          FUZZ_SEED: ${{ steps.seed.outputs.seed }}
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run test:diff -- -j 4 --fuzz-seed "$FUZZ_SEED"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() || cancelled()   # a timeout is a cancel
+        with:
+          name: diff-failures
+          path: cache/fuzz
+          if-no-files-found: ignore
 
   fork:
     name: fork

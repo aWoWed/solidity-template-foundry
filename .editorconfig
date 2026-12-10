@@ -15,6 +15,10 @@ max_line_length = 120
 indent_style = space
 indent_size = 2
 
+# forge writes the gas snapshots without a final newline (npm run gas:snapshot)
+[snapshots/*.json]
+insert_final_newline = false
+
 [*.py]
 indent_style = space
 indent_size = 4

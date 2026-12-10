@@ -11,12 +11,14 @@ optimizer = true
 optimizer_runs = 200
 ffi = false              # ffi only in [profile.diff]. No guard checks it, so review every change to an ffi setting
 fs_permissions = [{ access = "read", path = "./script/config" }]
-no_match_path = "test/diff/**"                  # the diff suite needs ffi
+no_match_path = "test/{diff,gas}/**"            # test/diff needs ffi. test/gas runs only under the gas profiles
 no_match_contract = "^Crytic(Tester|Proofs)$"   # Echidna/Medusa entry points
+gas_snapshot_emit = false                        # only [profile.gas] writes snapshots/
 remappings = ["forge-std/=lib/forge-std/src/", "@chimera/=lib/chimera/src/"]
 
 [profile.default.fuzz]
-runs = 256
+runs = 1_000
+seed = "0x7e57"   # fixed for local and PR runs, invariant call sequences included. Nightly jobs pass --fuzz-seed
 
 [profile.default.invariant]
 runs = 64
@@ -42,10 +44,13 @@ ffi = true
 match_path = "test/diff/**"
 no_match_path = "test/fork/**"   # overrides the inherited exclusion of test/diff
 
+[profile.diff.fuzz]
+runs = 256   # each run starts Python once
+
 # Light profile for `npm run mutation`.
 [profile.mutation]
 optimizer = false
-no_match_path = "test/{fork,diff,helpers}/**"   # helper self-tests cannot kill src/ mutants
+no_match_path = "test/{fork,diff,gas,helpers}/**"   # helper self-tests cannot kill src/ mutants
 
 [profile.mutation.fuzz]
 runs = 64
@@ -53,6 +58,39 @@ runs = 64
 [profile.mutation.invariant]
 runs = 16
 depth = 16
+fail_on_revert = true
+
+# Gas snapshots: only the gas profiles run test/gas. A profile that sets its own no_match_path must exclude
+# test/gas as well. If it does not, default's gas_snapshot_emit = false still keeps it from writing snapshots/.
+# `npm run gas:snapshot` rewrites snapshots/ with this profile.
+[profile.gas]
+match_path = "test/gas/**"
+no_match_path = "test/diff/**"   # replaces the inherited test/{diff,gas}/** exclusion
+isolate = true
+gas_snapshot_check = false
+gas_snapshot_emit = true
+
+# `npm run check` writes fresh snapshots to cache/gas-check and diffs them against snapshots/.
+[profile.gas-check]
+match_path = "test/gas/**"
+no_match_path = "test/diff/**"
+isolate = true
+gas_snapshot_check = false
+gas_snapshot_emit = true
+snapshots = "cache/gas-check"
+
+# Nightly `fuzz` job: 100,000 runs with a random --fuzz-seed and -j 4 from the workflow.
+[profile.nightly]
+
+[profile.nightly.fuzz]
+runs = 100_000
+max_test_rejects = 1_000_000   # ProofsToFoundry rejects ~1.37 inputs per run: ~137k at 100k, above the default 65,536
+
+# Random-seed invariants at ci-deep depth every night.
+[profile.nightly.invariant]
+runs = 512
+depth = 256
+timeout = 120
 fail_on_revert = true
 
 [lint]

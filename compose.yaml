@@ -18,7 +18,7 @@ services:
   tools:
     <<: *tool
     build: { context: .devcontainer, target: tools }
-  # The Docker-only form of `npm run check`.
+  # The Docker-only form of `npm run check`. diff -r, because files from a Windows host show as mode 777 here.
   check:
     <<: *tool
     build: { context: .devcontainer, target: tools }
@@ -27,6 +27,7 @@ services:
       - -c
       - >-
         forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test
+        && git clean -fdXq -- cache/gas-check && forge test --profile gas-check && diff -r snapshots cache/gas-check
   certora:
     <<: *tool
     build: { context: .devcontainer, target: certora }

@@ -19,7 +19,7 @@ Pins are bumped by hand. The steps are the same for every pin:
 1. Respect a 7-day cooldown: take the newest release that is at least 7 days old.
 2. Find the new value with the command in the table and change every place the table names.
 3. Where the project publishes attestations, verify the file you downloaded: `gh attestation verify <file> --repo <owner>/<repo>`.
-4. Re-run the tool's command and triage whatever is new.
+4. Re-run the tool's command and triage whatever is new. After a Foundry bump, also run `npm run gas:snapshot` and review the JSON diff, since a new forge can change gas.
 
 | Pin | Every place it lives | New value from |
 |---|---|---|
@@ -78,11 +78,23 @@ Echidna and Medusa also compile through crytic-compile, so a bump to it touches 
 - `test/script/DeployVault.t.sol` tests the deploy script offline.
 - `test/helpers/*.t.sol` self-test the shared helpers. A helper that must fail is called through a harness so the test can expect the revert.
 
+Every profile inherits the fixed seed of `[profile.default.fuzz]`. It seeds the invariant call sequences too, so every local and PR run repeats the same inputs.
+
 `npm run test:deep` (CI `deep` job) runs them under `ci-deep`. With `timeout` set, forge keeps each invariant campaign going for the full 120 s, far past 512 runs. When the contracts change, update the `bound()` ranges and the handler list in `CryticToFoundry`'s `targetSelector`.
 
 The nightly `fuzz` job runs them under `nightly` with a new random seed. That profile raises `max_test_rejects`, which keeps the `vm.assume` calls in `ProofsToFoundry` under forge's reject cap at 100,000 runs.
 
-Read-only reentrancy, where a callback reads a view while state is half updated, has no window here: `withdraw` debits before it sends ETH. `test_withdraw_viewsConsistentDuringCallback` checks this by reading `totalDeposits()` and the vault's ETH balance from inside the withdrawal callback.
+forge replays any failure saved in `cache/fuzz` or `cache/invariant` before anything else, whatever the seed. To replay a nightly failure, clear them and pass the seed from the job summary:
+
+```bash
+rm -rf cache/fuzz cache/invariant
+forge test --profile nightly -j 4 --fuzz-seed <seed>
+```
+
+- Replay needs the same `-j` as well as the same seed. forge splits the runs across worker threads, so another thread count gives another counterexample. The nightly jobs always pass `-j 4`.
+- A PR-tier failure uses the fixed seed. Replay it with `-j` set to the runner's vCPUs: 4 on public-repo runners, 2 on private ones (`forge test -j 4`).
+- An invariant run with `timeout` stops on the clock, so the seed alone may not reproduce its failure on another machine. On failure or timeout the job uploads `cache/fuzz` and `cache/invariant` as the `fuzz-failures` artifact. Restore its `invariant` folder to `cache/invariant` and re-run. forge replays the saved call sequence first.
+- On a pull-request run, `Commit` in the summary is GitHub's temporary merge commit and `PR head` is the commit on the branch.
 
 One forge 1.10.1 quirk: with `fail_on_revert = true`, a failed `t()` inside a handler shows up as `failed to set up invariant testing environment: call reverted`, without a call sequence. The real reason is on the `{"event":"failure","failure_type":"handler_assertion",...}` line printed just before it.
 
@@ -122,9 +134,9 @@ Reset `medusa-corpus/` when the ABI or storage layout changes. Keep the entry po
 
 ## Differential fuzzing
 
-`npm run test:diff` runs `test/diff/SampleVaultDiff.t.sol` under the `diff` profile. Each run builds a random sequence of up to 16 operations: deposit, withdraw, owner pause, non-owner pause. Amounts lean towards 0, the exact balance and balance + 1. The test applies the sequence to the vault and records which calls succeeded. One `vm.ffi` call then sends it to the model as `python3 reference-model/vault_model.py <hex>`. Every balance, the total, the ETH held and each call's success must match. Each run starts Python once. The nightly `diff` job runs it. A model that ignores the pause flag fails the test.
+`npm run test:diff` runs `test/diff/SampleVaultDiff.t.sol` under the `diff` profile. Each run builds a random sequence of up to 16 operations (deposit, withdraw, owner pause, non-owner pause), with amounts biased towards 0, the exact balance and balance + 1. The test applies the sequence to the vault and records which calls succeeded. One `vm.ffi` call then sends it to the model as `python3 reference-model/vault_model.py <hex>`. Every balance, the total, the ETH held and each call's success must match. A model that ignores the pause flag fails the test.
 
-The ffi command calls `python3`, which in the image is Python 3.13. That is why `npm run test:diff` starts the container.
+The ffi command calls `python3`, which in the image is Python 3.13. That is why `npm run test:diff` starts the container. Each run starts Python once, so the `diff` profile keeps the run count low. Locally it uses the fixed seed. The nightly `diff` job uses a random seed and `-j 4`, with the same replay summary as `fuzz`. Its artifact is `diff-failures` and holds only `cache/fuzz`.
 
 The model uses the Python standard library only. When the specification changes, update the model first, then the op encoding in `SampleVaultDiff`. Keep the ffi command a plain `python3 <file> <hex>` when you replace the model. Run `npm run test:diff` once after a uv or Python bump.
 
