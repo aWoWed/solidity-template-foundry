@@ -142,6 +142,20 @@ The model uses the Python standard library only. When the specification changes,
 
 ffi is switched on per profile, not per code path, so any test under the `diff` profile can call `vm.ffi`. The only control is review of every change to `foundry.toml` and `test/diff/`. Check three things there: only `[profile.diff]` sets `ffi = true`, `echidna.yaml` and `medusa.json` keep ffi off and nothing but the `test:diff` script turns it on through `--ffi`, `FOUNDRY_FFI`, `DAPP_FFI` or `--profile diff`.
 
+## Math and rounding tests
+
+The template has no math library of its own. Projects use OZ `Math.mulDiv` with an explicit direction, as the README's [Rounding](README.md#rounding) rule asks. `test/helpers/MathHelpers.sol` holds the reference formulas and the rounding asserts. For each formula:
+
+1. Fuzz it against `_mulDivDownRef` or `_mulDivUpRef`. Checked code such as `x * y / d` reverts when the product overflows, so branch on `_mulOverflows(x, y)` and expect `stdError.arithmeticError` there. Call the code through an external harness, because by default `vm.expectRevert` does not catch a revert from an internal call.
+2. For `Math.mulDiv`, bound the inputs so the result fits (`x <= d` is enough) and rely on the rounding asserts. It works with a 512-bit product, so it does not revert where the reference overflows.
+3. Check every Floor result with `_assertRoundedDown` and every Ceil result with `_assertRoundedUp`. Both compare the full 512-bit product.
+4. Check that Ceil minus Floor is 0 or 1. It is 0 only when `mulmod(x, y, d) == 0`.
+5. Add the formula to a Python model built on `fractions.Fraction` and compare the two through the `diff` profile, the way `SampleVaultDiff` does. Python integers have no size limit, so the model stays exact where Solidity needs 512 bits.
+6. Run `npm run mutation -- src/<math file>.sol`. A survivor in the rounding code points at a missing test. Keep these tests in `test/unit/`, since the `mutation` profile skips `test/helpers/`.
+7. At spec freeze, write a Certora rule for each formula's rounding bound and revert condition.
+
+OZ `Math` has no fixed-point `exp`, `ln` or `pow`. For those, use Solady `FixedPointMathLib` or PRBMath.
+
 ## Mutation testing
 
 `npm run mutation` is `forge test --profile mutation --mutation-timeout 120 --mutate`. forge generates mutants of `src/` without editing files in place and runs the suite against each one in parallel workers. `npm run mutation -- src/X.sol` limits the run to one file. The nightly `mutation` job only reports: it uploads the log as the `mutation-log` artifact.

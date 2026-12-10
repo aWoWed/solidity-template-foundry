@@ -137,14 +137,33 @@ cast send --unlocked --from 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 <vault> "
 ## Conventions
 
 - Exact pragma `0.8.39`, the same as `solc` in `foundry.toml`.
+- Contracts live in `src/` and their interfaces in `src/interfaces/`. Add `src/libraries/` and `src/types/` only when a project needs them.
 - NatSpec on every external and public function in `src/`, on the interface, with `@inheritdoc` in the contract. In `script/` it is optional and covers `run()` and the checks that aren't obvious.
-- Private and internal names in `src/`, `script/` and the test helpers start with `_`.
-- Test names follow `test_<fn>_<behaviour>`. A revert test is `test_<fn>_revertsWith_<Error>`, with an optional `_<condition>` suffix; `<Error>` is the custom error or the `stdError` name of a panic. Fuzz tests take the same two shapes with a `testFuzz_` prefix. The Chimera `invariant_*` and `testFuzz_prove_*` names keep their form.
-- `test/setup/BaseTest.sol` holds the shared actors, their labels, the funding constant and the helpers. `test/setup/VaultFixture.sol` deploys the vault and funds the actors. Vault suites inherit the fixture; suites that deploy their own contracts or run on a fork inherit `BaseTest`. Each helper in `test/helpers/` has a self-test in a `.t.sol` file beside it.
+- Private and internal names in `src/`, `script/` and the helper contracts in `test/helpers/` start with `_`.
+- Test names follow `test_<fn>_<behaviour>`. A revert test is `test_<fn>_revertsWith_<Error>`, with an optional `_<condition>` suffix. `<Error>` is the custom error or the `stdError` name of a panic. Fuzz tests take the same two shapes with a `testFuzz_` prefix. The Chimera `invariant_*` and `testFuzz_prove_*` names keep their form.
+- `test/setup/BaseTest.sol` holds the shared actors, their labels, the funding constant and the helpers. `test/setup/VaultFixture.sol` deploys the vault and funds the actors. Vault suites inherit the fixture, while suites that deploy their own contracts or run on a fork inherit `BaseTest`. Each helper in `test/helpers/` has a self-test in a `.t.sol` file beside it.
+- Contracts are immutable by default, with no proxies or initializers. A change in behaviour ships as a new deployment.
 - Custom errors instead of revert strings.
 - Conventional Commits: `type(scope): subject`, 100 characters at most.
 - `forge fmt --check` and `forge lint -D warnings` run in the `pre-commit` hook and in `npm run check`. A lint suppression carries its reason: `// forge-lint: disable-next-line(<id>) -- <reason>`.
 - No secrets in git. `.env` is gitignored and holds RPC URLs and the Etherscan key only.
+
+### Rounding
+
+Every multiply-divide states its rounding direction. With OpenZeppelin that is `Math.mulDiv(x, y, d, Math.Rounding.Floor)` or `Math.mulDiv(x, y, d, Math.Rounding.Ceil)`. A bare `x * y / d` always rounds down and reverts when `x * y` overflows, even if the result would fit. OpenZeppelin is not a dependency yet.
+
+Round in the contract's favour: what a user receives rounds down and what a user pays or gives up rounds up. Rounding then never moves value from the contract to a user.
+
+Each project keeps a table of its rounded operations. The rows below are generic ERC-4626-style examples to replace with your own.
+
+| Operation | Formula | Direction | Favours |
+|---|---|---|---|
+| `deposit`: shares minted for `assets` | `assets * totalSupply / totalAssets` | Floor | vault |
+| `mint`: assets charged for `shares` | `shares * totalAssets / totalSupply` | Ceil | vault |
+| `withdraw`: shares burned for `assets` | `assets * totalSupply / totalAssets` | Ceil | vault |
+| `redeem`: assets paid for `shares` | `shares * totalAssets / totalSupply` | Floor | vault |
+
+If a row has to favour the user, write down why under the table. [SECURITY_TOOLS.md](SECURITY_TOOLS.md#math-and-rounding-tests) shows how to test each row.
 
 ## After creating a repo from this template
 
