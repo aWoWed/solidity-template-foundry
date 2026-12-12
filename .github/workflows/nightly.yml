@@ -1,0 +1,303 @@
+# Slow and secret-gated checks. Not required. PRs that touch a path below run it too.
+# Tool jobs build the image from .devcontainer/Dockerfile through compose.yaml. Forge jobs use the Foundry Action.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - .devcontainer/**
+      - compose.yaml
+      - package.json
+      - echidna.yaml
+      - medusa.json
+      - foundry.toml
+      - certora/**
+      - reference-model/**
+      - test/recon/**
+      - test/diff/**
+      - test/fork/**
+      - test/setup/**
+      - test/helpers/**
+      - script/**
+      - lib/**
+      - foundry.lock
+      - .gitmodules
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FOUNDRY_VERSION: v1.10.1 # same version as .devcontainer/Dockerfile
+
+jobs:
+  # Decides whether the fork job runs. Every skip leaves a visible notice.
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      has_rpc: ${{ steps.gate.outputs.has_rpc }}
+    steps:
+      - id: gate
+        name: Check secrets
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ -n "$MAINNET_RPC_URL" ]; then
+            echo "has_rpc=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_rpc=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::MAINNET_RPC_URL not set; fork skipped"
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "::notice::nightly certora skipped on pull_request (the CI certora job covers PRs)"
+          fi
+
+  medusa:
+    name: medusa
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: medusa-corpus
+          key: medusa-${{ hashFiles('src/**', 'test/recon/**') }}-${{ github.run_id }}
+          restore-keys: medusa-${{ hashFiles('src/**', 'test/recon/**') }}-
+      - name: Medusa (1,800 s campaign from medusa.json)
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run medusa
+
+  echidna-fuzz:
+    name: echidna-fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: echidna-corpus
+          key: echidna-${{ hashFiles('src/**', 'test/recon/**') }}-${{ github.run_id }}
+          restore-keys: echidna-${{ hashFiles('src/**', 'test/recon/**') }}-
+      - name: Echidna assertion fuzzing (1,800 s campaign from echidna.yaml)
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run echidna:fuzz
+
+  # Report only: the log is uploaded and a failing run never fails the job.
+  mutation:
+    name: mutation
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: Mutation testing
+        continue-on-error: true
+        timeout-minutes: 50
+        shell: bash
+        run: npm run mutation 2>&1 | tee mutation.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mutation-log
+          path: mutation.log
+          if-no-files-found: error
+
+  # 100,000 fuzz runs with a new random seed each run. The job summary has the commit and the replay command.
+  # -j 4 fixes how forge splits the runs across workers, so the replay matches on any machine.
+  fuzz:
+    name: fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: Pick a fuzz seed
+        id: seed
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          seed="0x$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Forge fuzz: 100,000 runs"
+            echo ""
+            echo "Commit: \`$GITHUB_SHA\`"
+            if [ -n "$PR_HEAD" ]; then echo ""; echo "PR head: \`$PR_HEAD\` (the commit above is GitHub's temporary merge commit)"; fi
+            echo ""
+            echo "Replay: \`forge test --profile nightly -j 4 --fuzz-seed $seed\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::fuzz seed $seed"
+      - name: Forge fuzz (nightly profile)
+        timeout-minutes: 17
+        env:
+          FUZZ_SEED: ${{ steps.seed.outputs.seed }}
+        run: forge test --profile nightly -j 4 --fuzz-seed "$FUZZ_SEED"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() || cancelled()   # a timeout is a cancel
+        with:
+          name: fuzz-failures
+          path: |
+            cache/fuzz
+            cache/invariant
+          if-no-files-found: ignore
+
+  # 256 differential runs with a new random seed each run. Same summary and -j 4 as `fuzz`.
+  diff:
+    name: diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Pick a fuzz seed
+        id: seed
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          seed="0x$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Differential fuzzing"
+            echo ""
+            echo "Commit: \`$GITHUB_SHA\`"
+            if [ -n "$PR_HEAD" ]; then echo ""; echo "PR head: \`$PR_HEAD\` (the commit above is GitHub's temporary merge commit)"; fi
+            echo ""
+            echo "Replay: \`npm run test:diff -- -j 4 --fuzz-seed $seed\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::diff seed $seed"
+      - name: Differential fuzzing against reference-model/ (in the container)
+        timeout-minutes: 17
+        env:
+          FUZZ_SEED: ${{ steps.seed.outputs.seed }}
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run test:diff -- -j 4 --fuzz-seed "$FUZZ_SEED"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() || cancelled()   # a timeout is a cancel
+        with:
+          name: diff-failures
+          path: cache/fuzz
+          if-no-files-found: ignore
+
+  fork:
+    name: fork
+    needs: gate
+    if: needs.gate.outputs.has_rpc == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: Fork test of the deploy script
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+          FORK_REQUIRED: "true"
+        run: npm run test:fork
+
+  # A broadcast against a placeholder Safe must revert with PlaceholderSafe and leave no broadcast/ record.
+  # Because the job writes its own config for chain 4242, a real Safe in a tracked config does not break it.
+  deploy-guard:
+    name: deploy-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: Placeholder Safe blocks a broadcast
+        shell: bash
+        run: |
+          cat > script/config/4242.toml <<'EOF'
+          chain_id = 4242
+          safe = "0x41675C099F32341bf84BFc5382aF534df5C7461a"
+          require_safe_code = true
+          placeholder = true
+          EOF
+          anvil --chain-id 4242 --port 8545 > anvil.log 2>&1 &
+          for _ in $(seq 50); do cast chain-id --rpc-url http://127.0.0.1:8545 > /dev/null 2>&1 && break; sleep 0.2; done
+          forge script script/DeployVault.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --unlocked \
+            --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 > deploy.log 2>&1 && rc=0 || rc=$?
+          cat deploy.log
+          test "$rc" -ne 0
+          grep -q "PlaceholderSafe" deploy.log
+          test ! -e broadcast/DeployVault.s.sol/4242
+          echo "deploy guard held: exit $rc, PlaceholderSafe, no broadcast record"
+
+  # Schedule and dispatch only. Pull requests get the CI certora job.
+  # Without CERTORAKEY the step runs only the compile step, which checks solc, the conf and the spec.
+  certora:
+    name: certora
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Certora Prover in the container
+        env:
+          CERTORAKEY: ${{ secrets.CERTORAKEY }}
+        run: |
+          if [ -z "$CERTORAKEY" ]; then
+            echo "::notice::CERTORAKEY not set: certora runs compile-only"
+            CONTAINER_USER="$(id -u):$(id -g)" npm run certora -- --compilation_steps_only
+          else
+            CONTAINER_USER="$(id -u):$(id -g)" npm run certora
+          fi
+
+  # Git and Docker only: no Foundry Action and no npm. Runs the Docker-only form of `npm run check`.
+  docker-only:
+    name: docker-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: No forge on the runner
+        run: "! command -v forge"
+      - name: Check in the container (as the runner's uid)
+        run: CONTAINER_USER="$(id -u):$(id -g)" docker compose run --rm check
+      - name: The tree stays clean
+        run: test -z "$(git status --porcelain)"

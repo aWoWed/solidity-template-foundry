@@ -1,0 +1,27 @@
+# One config for both Echidna modes:
+#   npm run echidna:fuzz    assertion-mode fuzzing of CryticTester (nightly)
+#   npm run echidna:verify  symbolic verification of CryticProofs (manual). Verification mode
+#                           forces workers=0, seqLen=1 and symExec=true
+testMode: "assertion"
+prefix: "optimize_"          # not "invariant_": in assertion mode Echidna never calls prefixed functions
+coverage: true
+corpusDir: "echidna-corpus"
+balanceAddr: 0x1043561a8829300000
+balanceContract: 0x1043561a8829300000
+cryticArgs: ["--foundry-compile-all"]
+deployer: "0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38"
+contractAddr: "0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496"
+sender: ["0x10000", "0x20000", "0x30000"]   # the harness OWNER (0xA11CE) is not a sender
+seqLen: 100
+shrinkLimit: 100000
+testLimit: 100000000          # call budget. The default (50,000) ends a fuzz campaign long before `timeout`
+workers: 3
+timeout: 1800
+allowFFI: false
+symExec: true                # in fuzz mode this adds a symbolic-exploration worker
+symExecSMTSolver: bitwuzla
+symExecTimeout: 60           # seconds per solver query
+symExecMaxIters: 5
+symExecMaxExplore: 100       # hevm maxDepth. At the default (10) proofs report `passed!` instead of `verified`
+symExecNSolvers: 2
+symExecSolverMemory: 4096    # MB per solver process (default 16384)

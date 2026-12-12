@@ -1,2 +1,0 @@
-forge fmt --check
-npm run lint:sol

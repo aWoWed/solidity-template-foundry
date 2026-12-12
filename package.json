@@ -1,6 +1,6 @@
 {
   "name": "solidity-template-foundry",
-  "description": "Foundry-based solution for solidity template",
+  "description": "Foundry template for contracts that hold ETH. Pinned tools, no npm dependencies.",
   "version": "1.0.0",
   "author": {
     "name": "Kovalov Serhii",
@@ -11,34 +11,33 @@
     "forge",
     "solidity",
     "template",
-    "solhint",
     "awowed"
   ],
   "license": "MIT",
   "private": true,
   "scripts": {
-    "prepare": "husky",
+    "prepare": "git config core.hooksPath .githooks",
     "build": "forge build",
     "clean": "forge clean",
-    "test": "forge test -vvv",
+    "test": "forge test",
+    "test:deep": "forge test --profile ci-deep",
+    "test:diff": "docker compose run --rm tools forge test --profile diff",
+    "test:fork": "forge test --match-contract ForkTest",
     "coverage": "forge coverage",
     "gas-report": "forge test --gas-report",
     "chain": "anvil",
-    "deploy:local": "forge script script/Greeter.s.sol --rpc-url http://127.0.0.1:8545 --broadcast",
-    "lint:sol": "solhint \"src/**/*.sol\"",
-    "lint:sol:fix": "solhint \"src/**/*.sol\" --quiet --fix",
+    "deploy:local": "forge script script/DeployVault.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --unlocked --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
     "format": "forge fmt",
     "format:check": "forge fmt --check",
-    "format:misc": "prettier \"**/*.{json,yml,yaml,md}\" --write",
-    "format:misc:check": "prettier \"**/*.{json,yml,yaml,md}\" --check",
-    "codestyle": "npm run lint:sol && npm run format:check && npm run format:misc:check",
-    "codestyle:fix": "npm run lint:sol:fix && npm run format && npm run format:misc"
-  },
-  "devDependencies": {
-    "@commitlint/cli": "^21.2.1",
-    "@commitlint/config-conventional": "^21.2.0",
-    "husky": "^9.1.7",
-    "solhint": "^6.2.3",
-    "prettier": "^3.3.2"
+    "lint": "forge lint -D warnings",
+    "check": "forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test && git clean -fdXq -- cache/gas-check && forge test --profile gas-check && git --no-pager diff --no-index --no-ext-diff --exit-code snapshots cache/gas-check",
+    "gas:snapshot": "forge test --profile gas",
+    "slither": "docker compose run --rm tools slither . --config-file slither.config.json",
+    "echidna:verify": "docker compose run --rm tools echidna . --contract CryticProofs --config echidna.yaml --test-mode verification --timeout 420 --format text --corpus-dir echidna-verify-corpus",
+    "echidna:fuzz": "docker compose run --rm tools echidna . --contract CryticTester --config echidna.yaml --test-mode assertion",
+    "medusa": "docker compose run --rm tools medusa fuzz --config medusa.json",
+    "mutation": "forge test --profile mutation --mutation-timeout 120 --mutate",
+    "certora": "docker compose run --rm certora certoraRun certora/confs/SampleVault.conf",
+    "zizmor": "docker compose run --rm -e GH_TOKEN tools zizmor ."
   }
 }

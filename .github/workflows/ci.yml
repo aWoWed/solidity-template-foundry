@@ -1,52 +1,140 @@
+# PR tier. Each job is capped so no chain of jobs passes 10 minutes. certora is the one exception (30 min),
+# because a prover run waits for Certora's cloud.
+# Forge jobs use the Foundry Action. Tool jobs build the image from .devcontainer/Dockerfile through compose.yaml
+# and run the same npm scripts as people do. CONTAINER_USER makes the container write files as the runner's uid.
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  FOUNDRY_PROFILE: ci
+  FOUNDRY_VERSION: v1.10.1 # same version as .devcontainer/Dockerfile
 
 jobs:
   check:
+    name: check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
-
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
-          version: stable
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: npm run check
+        run: npm run check
 
-      - name: Show Forge version
-        run: forge --version
-
-      - name: Check formatting
-        run: forge fmt --check
-
-      - name: Build contracts
-        run: forge build --sizes
-
-      - name: Run tests
-        run: forge test -vvv
-
-      - name: Run coverage
-        run: forge coverage --report summary
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+  deep:
+    name: deep
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 20
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+          cache: false
+      - name: Deep fuzz and invariants (ci-deep profile)
+        run: npm run test:deep
 
-      - name: Install Node dependencies
-        run: npm ci
+  slither:
+    name: slither
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Slither in the container
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run slither -- --sarif slither.sarif
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: slither-sarif
+          path: slither.sarif
+          if-no-files-found: error
 
-      - name: Lint Solidity (src)
-        run: npm run lint:sol
+  # Upload only: the single job allowed to write code-scanning results runs no tool.
+  upload-sarif:
+    name: upload-sarif
+    needs: slither
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read # private repos need it so upload-sarif can read the workflow run
+      contents: read
+      security-events: write # upload the Slither SARIF to code scanning
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: slither-sarif
+          path: sarif
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: sarif/slither.sarif
+          category: slither
 
-      - name: Check Prettier formatting (JSON/YAML/Markdown)
-        run: npm run format:misc:check
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: zizmor in the container
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run zizmor
+
+  # Pull requests that change the contracts, the specs or the Certora image. Every skip leaves a notice.
+  # Without CERTORAKEY the step runs only the compile step, which checks solc, the conf and the spec.
+  certora:
+    name: certora
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 2
+      - name: Changed paths
+        id: paths
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src certora foundry.toml compose.yaml .devcontainer/Dockerfile .devcontainer/requirements.txt .devcontainer/requirements-certora.txt; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::certora skipped: the PR does not touch src/, certora/, foundry.toml or the Certora image"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Certora Prover in the container
+        if: steps.paths.outputs.run == 'true'
+        env:
+          CERTORAKEY: ${{ secrets.CERTORAKEY }}
+        run: |
+          if [ -z "$CERTORAKEY" ]; then
+            echo "::notice::CERTORAKEY is not available to this run (fork PRs never get it): certora runs compile-only"
+            CONTAINER_USER="$(id -u):$(id -g)" npm run certora -- --compilation_steps_only
+          else
+            CONTAINER_USER="$(id -u):$(id -g)" npm run certora
+          fi
