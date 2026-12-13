@@ -1,0 +1,12 @@
+{
+  "name": "solidity-template-foundry",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".",
+    "target": "tools",
+    "options": ["--platform=linux/amd64"]
+  },
+  "runArgs": ["--platform=linux/amd64"],
+  "remoteUser": "vscode",
+  "postCreateCommand": "git submodule update --init --recursive && git config core.hooksPath .githooks"
+}

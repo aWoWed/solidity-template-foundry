@@ -1,0 +1,24 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.sol]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+
+[*.{json,yml,yaml,md,toml,mjs,sh,in,txt}]
+indent_style = space
+indent_size = 2
+
+# forge writes the gas snapshots without a final newline (npm run gas:snapshot)
+[snapshots/*.json]
+insert_final_newline = false
+
+[*.py]
+indent_style = space
+indent_size = 4
