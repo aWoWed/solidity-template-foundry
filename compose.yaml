@@ -26,7 +26,21 @@ services:
       - -c
       - >-
         forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test
-        && git clean -fdXq -- cache/gas-check && forge test --profile gas-check && diff -r snapshots cache/gas-check
+        && rm -rf cache/gas-check && forge test --profile gas-check && diff -r snapshots cache/gas-check
+  # The forge command of `npm run mutation` in package.json, on the container's own disk. Keep the two in step.
+  # Forge copies src, script and test for every mutant, which is slow on Windows. If the tests of the mutation
+  # profile read another file or folder, add it to the cp line.
+  mutation:
+    <<: *tool
+    volumes:
+      - .:/work:ro
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mkdir /tmp/repo && cp -r foundry.toml lib script src test /tmp/repo && cd /tmp/repo
+        && exec forge test --profile mutation --mutation-timeout 120 --mutate "$$@"
+      - mutation
   certora:
     <<: *tool
     build: { context: .devcontainer, target: certora }

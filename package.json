@@ -22,6 +22,7 @@
     "test": "forge test",
     "test:deep": "forge test --profile ci-deep",
     "test:diff": "docker compose run --rm tools forge test --profile diff",
+    "test:verify": "docker compose run --rm tools python3 -B .devcontainer/echidna_verify_test.py",
     "test:fork": "forge test --match-contract ForkTest",
     "coverage": "forge coverage",
     "gas-report": "forge test --gas-report",
@@ -30,14 +31,15 @@
     "format": "forge fmt",
     "format:check": "forge fmt --check",
     "lint": "forge lint -D warnings",
-    "check": "forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test && git clean -fdXq -- cache/gas-check && forge test --profile gas-check && git --no-pager diff --no-index --no-ext-diff --exit-code snapshots cache/gas-check",
+    "check": "forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test && node -e \"fs.rmSync('cache/gas-check',{recursive:true,force:true})\" && forge test --profile gas-check && git --no-pager diff --no-index --no-ext-diff --exit-code snapshots cache/gas-check",
     "gas:snapshot": "forge test --profile gas",
     "slither": "docker compose run --rm tools slither . --config-file slither.config.json",
-    "echidna:verify": "docker compose run --rm tools echidna . --contract CryticProofs --config echidna.yaml --test-mode verification --timeout 420 --format text --corpus-dir echidna-verify-corpus",
+    "echidna:verify": "docker compose run --rm -e PROOF_SECONDS tools echidna-verify",
     "echidna:fuzz": "docker compose run --rm tools echidna . --contract CryticTester --config echidna.yaml --test-mode assertion",
     "medusa": "docker compose run --rm tools medusa fuzz --config medusa.json",
     "mutation": "forge test --profile mutation --mutation-timeout 120 --mutate",
+    "mutation:docker": "docker compose run --rm mutation",
     "certora": "docker compose run --rm certora certoraRun certora/confs/SampleVault.conf",
-    "zizmor": "docker compose run --rm -e GH_TOKEN tools zizmor ."
+    "zizmor": "docker compose run --rm -e GH_TOKEN tools zizmor .github"
   }
 }
