@@ -26,8 +26,18 @@ contract DeployVaultForkTest is BaseTest {
         script = new DeployVault();
     }
 
-    // mainnet config names the singleton, the prank covers just the handoff
-    function test_run_configuredAddressAcceptsOnFork() public {
+    // shipped 1.toml has no Safe yet: the mainnet deploy is blocked
+    function test_loadConfig_revertsWith_SafeNotSet_onFork() public {
+        vm.skip(!_shippedSafeIsEmpty(), "1.toml has a Safe");
+
+        vm.expectRevert(DeployVault.SafeNotSet.selector);
+        script.loadConfig();
+    }
+
+    // runs once 1.toml names the production Safe, the prank covers just the handoff
+    function test_run_configuredSafeAcceptsOnFork() public {
+        vm.skip(_shippedSafeIsEmpty(), "1.toml has no Safe yet");
+
         DeployConfig memory cfg = script.loadConfig();
         SampleVault vault = script.run();
         assertEq(vault.pendingOwner(), cfg.safe);
@@ -50,5 +60,10 @@ contract DeployVaultForkTest is BaseTest {
 
         vm.expectRevert(abi.encodeWithSelector(DeployVault.NotASafeWallet.selector, SAFE_SINGLETON));
         script.deploy(cfg);
+    }
+
+    function _shippedSafeIsEmpty() internal view returns (bool) {
+        string memory toml = vm.readFile(string.concat(vm.projectRoot(), "/script/config/1.toml"));
+        return !vm.keyExistsToml(toml, ".safe") || bytes(vm.parseTomlString(toml, ".safe")).length == 0;
     }
 }
