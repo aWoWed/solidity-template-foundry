@@ -2,7 +2,8 @@
 # Do not copy this file for a production chain. Copy 1.toml instead. It explains `owner`, `safe` and `placeholder`.
 chain_id = 31337
 owner = "deployer"
-# With `owner = "safe"`, the pending owner is Anvil account #1, which accepts with `cast send --unlocked`.
-safe = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+# For Safe mode, set `owner = "safe"` and `safe = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"` (Anvil account #1),
+# which accepts with `cast send --unlocked`.
+safe = ""
 require_safe_code = false
 placeholder = false

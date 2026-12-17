@@ -27,6 +27,8 @@ contract DeployVault is Script {
     /// @notice Thrown on broadcast or resume while the config holds the placeholder Safe
     error PlaceholderSafe(address safe);
     error SafeIsZeroAddress();
+    /// @notice Thrown by parseConfig when `owner = "safe"` and `safe` is missing or empty
+    error SafeNotSet();
     error ChainIdMismatch(uint256 configured, uint256 actual);
     error SafeHasNoCode(address safe);
     error NotASafeWallet(address safe);
@@ -54,7 +56,12 @@ contract DeployVault is Script {
             if (ownerHash == keccak256("deployer")) cfg.ownerMode = OwnerMode.Deployer;
             else if (ownerHash != keccak256("safe")) revert UnknownOwnerMode(owner);
         }
-        cfg.safe = vm.parseTomlAddress(toml, ".safe");
+        if (cfg.ownerMode == OwnerMode.Safe) {
+            if (!vm.keyExistsToml(toml, ".safe") || bytes(vm.parseTomlString(toml, ".safe")).length == 0) {
+                revert SafeNotSet();
+            }
+            cfg.safe = vm.parseTomlAddress(toml, ".safe");
+        }
         cfg.requireSafeCode = vm.parseTomlBool(toml, ".require_safe_code");
         cfg.placeholder = vm.parseTomlBool(toml, ".placeholder");
     }
@@ -103,8 +110,8 @@ contract DeployVault is Script {
         );
     }
 
-    /// @dev A Safe has `getThreshold() >= 1` and a non-empty `getOwners()`. The shipped placeholder is the
-    /// Safe singleton, which has no owners and fails here
+    /// @dev A Safe has `getThreshold() >= 1` and a non-empty `getOwners()`. The Safe v1.4.1 singleton has code
+    /// but no owners and fails here (see `test_deploy_revertsWith_NotASafeWallet_realSingleton`)
     function _checkSafeShape(address safe) internal view {
         (bool thresholdOk, bytes memory threshold) = safe.staticcall(abi.encodeCall(ISafeShape.getThreshold, ()));
         (bool ownersOk, bytes memory owners) = safe.staticcall(abi.encodeCall(ISafeShape.getOwners, ()));

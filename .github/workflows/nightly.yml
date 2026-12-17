@@ -72,6 +72,12 @@ jobs:
           restore-keys: medusa-${{ hashFiles('src/**', 'test/recon/**') }}-
       - name: Medusa (1,800 s campaign from medusa.json)
         run: CONTAINER_USER="$(id -u):$(id -g)" npm run medusa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: medusa-coverage
+          path: medusa-corpus/coverage
+          if-no-files-found: error
 
   echidna-fuzz:
     runs-on: ubuntu-latest
@@ -86,8 +92,17 @@ jobs:
           path: echidna-corpus
           key: echidna-${{ hashFiles('src/**', 'test/recon/**') }}-${{ github.run_id }}
           restore-keys: echidna-${{ hashFiles('src/**', 'test/recon/**') }}-
+      # Echidna adds new report files with each run and keeps the old ones in the cached corpus.
+      - name: Delete old coverage reports
+        run: rm -f echidna-corpus/covered.*
       - name: Echidna assertion fuzzing (1,800 s campaign from echidna.yaml)
         run: CONTAINER_USER="$(id -u):$(id -g)" npm run echidna:fuzz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: echidna-coverage
+          path: echidna-corpus/covered.*
+          if-no-files-found: error
 
   # Report only: the log is uploaded and a failing run never fails the job.
   mutation:

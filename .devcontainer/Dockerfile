@@ -1,5 +1,5 @@
 # Tool image for compose.yaml and the Dev Container. No secret is ever a build argument.
-# Each ADD carries --checksum. Bump steps: SECURITY_TOOLS.md, "Bumping a pin".
+# Each ADD carries --checksum. Bump steps: documentation/pins.md, "Bumping a pin".
 
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS fetch
 RUN apt-get update \
@@ -55,11 +55,16 @@ COPY --from=fetch /out/bin/ /usr/local/bin/
 COPY --from=python /opt/uv /opt/uv
 COPY --from=python /opt/tools /opt/tools
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python PATH=/opt/tools/bin:$PATH
-
-# Certora target: adds Java 21, certora-cli and the solc that certora/confs/*.conf name.
-FROM tools AS certora
 ADD --chmod=755 --checksum=sha256:b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666 \
     https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.39%2Bcommit.ce47f2c8 /usr/local/bin/solc-0.8.39
+# compose.yaml sets HOME to /tmp, so forge looks for solc in /tmp/.svm. Without the link it downloads solc in every run.
+RUN mkdir -p /tmp/.svm/0.8.39 \
+ && ln -s /usr/local/bin/solc-0.8.39 /tmp/.svm/0.8.39/solc-0.8.39 \
+ && chmod -R a+rwX /tmp/.svm
+COPY --chmod=755 echidna_verify.py /usr/local/bin/echidna-verify
+
+# Certora target: adds Java 21 and certora-cli. certora/confs/*.conf name the solc of the tools target.
+FROM tools AS certora
 COPY --from=java /opt/java /opt/java
 COPY --from=certora-python /opt/certora /opt/certora
 ENV JAVA_HOME=/opt/java PATH=/opt/certora/bin:/opt/java/bin:$PATH

@@ -24,7 +24,6 @@ coverage-gaps.json
 # Tool outputs (Medusa writes slither_results.json into the project root)
 crytic-export/
 echidna-corpus/
-echidna-verify-corpus/
 medusa-corpus/
 .certora_internal/
 emv-*/

@@ -5,7 +5,7 @@ out = "out"
 libs = ["lib"]
 test = "test"
 script = "script"
-solc = "0.8.39"          # also in every pragma, the certora target of .devcontainer/Dockerfile and "solc" in certora/confs/*.conf
+solc = "0.8.39"          # also in every pragma, the tools target of .devcontainer/Dockerfile and "solc" in certora/confs/*.conf
 evm_version = "prague"   # newest fork that Slither, Echidna, Medusa and Certora all support. Also "solc_evm_version" in certora/confs/*.conf
 optimizer = true
 optimizer_runs = 200
@@ -32,10 +32,10 @@ verbosity = 3
 [profile.ci-deep.fuzz]
 runs = 10_000
 
+# No timeout here. With one, forge ignores `runs` and the same seed may not bring a failure back.
 [profile.ci-deep.invariant]
-runs = 512
+runs = 2_048
 depth = 256
-timeout = 120
 fail_on_revert = true
 
 # The only profile with ffi: the vault against reference-model/vault_model.py.
@@ -86,7 +86,7 @@ snapshots = "cache/gas-check"
 runs = 100_000
 max_test_rejects = 1_000_000   # ProofsToFoundry rejects ~1.37 inputs per run: ~137k at 100k, above the default 65,536
 
-# Random-seed invariants at ci-deep depth every night.
+# Random-seed invariants at ci-deep depth every night. They run until the timeout, whatever `runs` says.
 [profile.nightly.invariant]
 runs = 512
 depth = 256
