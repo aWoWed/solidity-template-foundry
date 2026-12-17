@@ -5,7 +5,7 @@ import { Test } from "forge-std/Test.sol";
 import { FoundryAsserts } from "@chimera/FoundryAsserts.sol";
 import { TargetFunctions } from "./TargetFunctions.sol";
 
-// the Chimera properties as forge invariants, longer under test:deep
+// runs the same handlers and invariants in Foundry, for longer with npm run test:deep
 contract CryticToFoundry is Test, TargetFunctions, FoundryAsserts {
     function setUp() public {
         setup();

@@ -16,15 +16,18 @@ abstract contract TargetFunctions is BaseTargetFunctions, Properties {
         uint256 funds = actor.balance;
         if (funds == 0) return;
         uint256 amount = between(amt, 1, funds < MAX_DEPOSIT ? funds : MAX_DEPOSIT);
+        uint256 total = vault.totalDeposits();
 
         vm.prank(actor);
         (bool ok, bytes memory ret) = address(vault).call{ value: amount }(abi.encodeCall(SampleVault.deposit, ()));
 
         if (ghostPaused) {
             t(!ok && bytes4(ret) == ISampleVault.DepositsArePaused.selector, "paused deposit did not revert as paused");
+            t(vault.totalDeposits() == total, "paused deposit changed the total");
         } else {
             t(ok, "deposit failed");
             ghostBalance[actor] += amount;
+            t(vault.totalDeposits() == total + amount, "total differs after the deposit");
         }
     }
 
@@ -49,12 +52,14 @@ abstract contract TargetFunctions is BaseTargetFunctions, Properties {
         (bool ok,) = address(vault).call(abi.encodeCall(SampleVault.setDepositsPaused, (paused)));
         t(ok, "owner could not set the pause flag");
         ghostPaused = paused;
+        _checkPauseAndOwner();
     }
 
     function vault_setDepositsPaused_nonOwner(uint8 seed, bool paused) public {
         vm.prank(_actor(seed));
         (bool ok,) = address(vault).call(abi.encodeCall(SampleVault.setDepositsPaused, (paused)));
         t(!ok, "non-owner changed the pause flag");
+        _checkPauseAndOwner();
     }
 
     // no handler accepts, the owner stays OWNER
@@ -81,10 +86,18 @@ abstract contract TargetFunctions is BaseTargetFunctions, Properties {
 
     function _withdrawAs(address actor, uint256 amount) private {
         uint256 before = actor.balance;
+        uint256 total = vault.totalDeposits();
         vm.prank(actor);
         (bool ok,) = address(vault).call(abi.encodeCall(SampleVault.withdraw, (amount)));
         t(ok, "withdraw blocked");
         ghostBalance[actor] -= amount;
         t(actor.balance == before + amount, "withdraw paid a different amount");
+        t(vault.totalDeposits() == total - amount, "total differs after the withdrawal");
+    }
+
+    // read here as well, because Medusa's coverage leaves out the calls of invariants
+    function _checkPauseAndOwner() private {
+        t(vault.depositsPaused() == ghostPaused, "pause flag differs from the last change");
+        t(vault.owner() == OWNER, "owner changed");
     }
 }
