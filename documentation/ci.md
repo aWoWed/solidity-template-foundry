@@ -11,7 +11,7 @@
 | `slither` | `npm run slither`. The report is the `slither-sarif` artifact |
 | `upload-sarif` | Sends that report to GitHub code scanning. It runs no tool and is the only job that may write to code scanning |
 | `zizmor` | `npm run zizmor` |
-| `certora` | `npm run certora`, but only when the pull request changes `src/`, `certora/`, `foundry.toml`, `compose.yaml`, the Dockerfile or a Python lock file |
+| `certora` | `npm run certora`, but only when the pull request changes `src/`, `certora/`, `foundry.toml`, `compose.yaml`, `package.json`, the Dockerfile, a Python lock file or `docker/scripts/certora/` |
 
 A push to `main` runs them again, without `certora`.
 

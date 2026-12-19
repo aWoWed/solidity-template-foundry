@@ -1,7 +1,8 @@
 # One config for both Echidna modes:
 #   npm run echidna:fuzz    assertion-mode fuzzing of CryticTester (nightly)
 #   npm run echidna:verify  symbolic verification of every Crytic*Proofs contract (manual), each proof in its
-#                           own Echidna run, through .devcontainer/echidna_verify.py. The script sets the time limits.
+#                           own Echidna run, through docker/scripts/echidna/echidna_verify.py.
+#                           The script sets the time limits.
 #                           Verification mode forces workers=0, seqLen=1 and symExec=true
 testMode: "assertion"
 prefix: "optimize_"          # not "invariant_": in assertion mode Echidna never calls prefixed functions
@@ -21,7 +22,7 @@ timeout: 1800
 allowFFI: false
 symExec: false               # true adds a symbolic worker to the fuzz run, which then makes far fewer calls
 symExecSMTSolver: bitwuzla
-symExecTimeout: 30           # seconds per solver query. .devcontainer/echidna_verify.py passes its own
+symExecTimeout: 30           # seconds per solver query. docker/scripts/echidna/echidna_verify.py passes its own
 symExecMaxIters: 5
 symExecMaxExplore: 100       # hevm maxDepth. At the default (10) proofs report `passed!` instead of `verified`
 symExecNSolvers: 2
