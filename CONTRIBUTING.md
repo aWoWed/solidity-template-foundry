@@ -12,7 +12,7 @@ You need Git, Docker, Node (any current version) and Foundry.
 3. Run `npm install`. It downloads nothing and turns on a hook that checks format and lint on every commit.
 4. Run `npm run check`. If it passes, your setup works.
 
-Forge runs on your machine. Slither, zizmor, Echidna, Medusa, Certora and the comparison with the Python model run in Docker, in one image built from `.devcontainer/Dockerfile`. The first of these commands builds the image, which takes about 1.9 GB of disk. Certora adds about 0.4 GB the first time `npm run certora` runs, and it needs the network on every run.
+Forge runs on your machine. Slither, zizmor, Echidna, Medusa, Certora and the comparison with the Python model run in Docker, in one image built from `docker/Dockerfile`. The first of these commands builds the image, which takes about 1.1 GB of disk. Certora adds about 0.4 GB the first time `npm run certora` runs. It needs the network on every run.
 
 ### Docker only
 
@@ -28,7 +28,9 @@ Without Node and Foundry, run the same things through Docker:
 
 For any other script, copy its command from `package.json`. The one for Slither is `docker compose run --rm tools slither . --config-file slither.config.json`.
 
-In VS Code, "Reopen in Container" opens the repo inside the same image. There is no Node in it, so type the tool commands directly, such as `slither . --config-file slither.config.json` or `forge test --profile diff`. Certora isn't in it either. Run `npm run certora` outside the container.
+`docker/scripts/forge/check.sh` and `mutation.sh` run the same steps as `npm run check` and `npm run mutation` in `package.json`. When you change one, change the other.
+
+An editor that supports Dev Containers can open the repo inside the image's `dev` target, which adds sudo, ssh and gpg. There is no Node in it, so type the tool commands directly, such as `slither . --config-file slither.config.json` or `forge test --profile diff`. Certora isn't in it either. Run `npm run certora` outside the container.
 
 ### Windows
 

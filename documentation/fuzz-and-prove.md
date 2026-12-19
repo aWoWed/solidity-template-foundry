@@ -52,7 +52,7 @@ A proof starts from the state after `setup()` and runs one transaction. Invarian
 
 **Every run uploads the sources and the spec to Certora's cloud.** Don't run it on code you may not share with Certora.
 
-Your Certora API key goes into `.env` as `CERTORAKEY`. Without a key, `npm run certora -- --compilation_steps_only` still tells you whether the contract and the spec compile.
+Your Certora API key goes into `.env` as `CERTORAKEY`. Without a key, `npm run certora` runs only the compile step, which still tells you whether the contract and the spec compile.
 
 `certoraRun` doesn't work on Windows outside Docker, so always start it through `npm run certora`. Each new conf needs its own `certora:<name>` script and its own CI step.
 

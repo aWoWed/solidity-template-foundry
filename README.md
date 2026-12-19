@@ -27,7 +27,7 @@ With only Git and Docker, run `docker compose run --rm check` after the clone. [
 | `script/` | the deploy script and its config for each chain |
 | `reference-model/` | a Python version of the vault that the differential test compares with |
 | `certora/` | the Certora spec and its config |
-| `.devcontainer/` | the Docker image with Slither, Echidna, Medusa and Certora |
+| `docker/` | the Docker image with Slither, Echidna, Medusa and Certora |
 | `snapshots/` | the gas numbers that `npm run check` compares with |
 
 ## Docs
@@ -62,7 +62,7 @@ Then, from time to time:
   ```sh
   git remote add template <template-url>   # first time only
   git fetch template
-  git diff HEAD template/main -- .devcontainer compose.yaml package.json .github foundry.toml echidna.yaml medusa.json slither.config.json
+  git diff HEAD template/main -- docker .devcontainer compose.yaml package.json .github foundry.toml echidna.yaml medusa.json slither.config.json
   ```
 
 When your own contracts land, delete `src/SampleVault.sol`, its interface `src/interfaces/ISampleVault.sol`, its unit tests, the vault mocks (keep `test/mocks/MockSafe.sol` and `test/mocks/RoundingExample.sol`), `test/diff/SampleVaultDiff.t.sol`, `test/gas/SampleVault.gas.t.sol` and `snapshots/SampleVault.json`. Write gas tests for your contracts in `test/gas/` and regenerate `snapshots/` with `npm run gas:snapshot`.

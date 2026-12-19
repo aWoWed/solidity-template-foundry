@@ -14,7 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-SCRIPT = Path(".devcontainer/echidna_verify.py")
+SCRIPT = Path("docker/scripts/echidna/echidna_verify.py")
 CONFIG = Path("echidna.yaml")
 HARNESS = Path("test/recon")
 

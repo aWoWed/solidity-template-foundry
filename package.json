@@ -22,7 +22,7 @@
     "test": "forge test",
     "test:deep": "forge test --profile ci-deep",
     "test:diff": "docker compose run --rm tools forge test --profile diff",
-    "test:verify": "docker compose run --rm tools python3 -B .devcontainer/echidna_verify_test.py",
+    "test:verify": "docker compose run --rm tools python3 -B docker/scripts/echidna/echidna_verify_test.py",
     "test:fork": "forge test --match-contract ForkTest",
     "coverage": "forge coverage",
     "gas-report": "forge test --gas-report",
@@ -39,7 +39,7 @@
     "medusa": "docker compose run --rm tools medusa fuzz --config medusa.json",
     "mutation": "forge test --profile mutation --mutation-timeout 120 --mutate",
     "mutation:docker": "docker compose run --rm mutation",
-    "certora": "docker compose run --rm certora certoraRun certora/confs/SampleVault.conf",
+    "certora": "docker compose run --rm certora sh docker/scripts/certora/run.sh certora/confs/SampleVault.conf",
     "zizmor": "docker compose run --rm -e GH_TOKEN tools zizmor .github"
   }
 }

@@ -1,0 +1,3 @@
+# certora-cli for the certora image target only.
+# Compile with: docker compose run --rm tools sh -c 'cd docker/requirements && uv pip compile --universal --generate-hashes --python-version 3.13 --output-file certora.txt certora.in'
+certora-cli==8.21.0
