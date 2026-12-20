@@ -11,7 +11,7 @@ In scope:
 - the contracts in `src/`
 - the deploy script and its configs in `script/`
 - the CI workflows in `.github/workflows/`
-- the Docker image in `.devcontainer/` and `compose.yaml`
+- the Docker image in `docker/`, `compose.yaml` and `.devcontainer/devcontainer.json`
 - the scripts in `package.json`
 
 `src/SampleVault.sol` is only a sample that repos made from this template delete. Report bugs in it anyway, because every new repo starts from it.

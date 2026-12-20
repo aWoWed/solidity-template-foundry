@@ -1,13 +1,17 @@
-# Runs the tools in the image from .devcontainer/Dockerfile, with the repo mounted at /work. The npm scripts call it.
-# On Linux, set CONTAINER_USER=<uid>:<gid> in .env when your uid is not 1000 (0:0 for rootless Docker or Podman).
-x-tool: &tool
-  platform: linux/amd64
+x-tools: &tools
+  image: ${COMPOSE_PROJECT_NAME}-tools
+  build:
+    context: docker
+    target: tools
   pull_policy: build
-  build: { context: .devcontainer, target: tools }
+  platform: linux/amd64
+  # Files the tools write to the repo belong to this user. On Linux, set CONTAINER_USER in .env
+  # when your uid:gid isn't 1000:1000. Rootless Docker and Podman need 0:0.
   user: ${CONTAINER_USER:-1000:1000}
-  # The tools only read and write the mounted repo, so they get no capabilities and cannot use sudo.
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
   working_dir: /work
   volumes:
     - .:/work
@@ -16,34 +20,21 @@ x-tool: &tool
 
 services:
   tools:
-    <<: *tool
-  # The Docker-only form of `npm run check` in package.json. Keep the two in step.
-  # diff -r, because files from a Windows host show as mode 777 here.
+    <<: *tools
   check:
-    <<: *tool
-    command:
-      - sh
-      - -c
-      - >-
-        forge fmt --check && forge lint -D warnings && forge build --locked --sizes && forge test
-        && rm -rf cache/gas-check && forge test --profile gas-check && diff -r snapshots cache/gas-check
-  # The forge command of `npm run mutation` in package.json, on the container's own disk. Keep the two in step.
-  # Forge copies src, script and test for every mutant, which is slow on Windows. If the tests of the mutation
-  # profile read another file or folder, add it to the cp line.
+    <<: *tools
+    command: sh docker/scripts/forge/check.sh
   mutation:
-    <<: *tool
+    <<: *tools
     volumes:
       - .:/work:ro
-    entrypoint:
-      - sh
-      - -c
-      - >-
-        mkdir /tmp/repo && cp -r foundry.toml lib script src test /tmp/repo && cd /tmp/repo
-        && exec forge test --profile mutation --mutation-timeout 120 --mutate "$$@"
-      - mutation
+    entrypoint: sh docker/scripts/forge/mutation.sh
   certora:
-    <<: *tool
-    build: { context: .devcontainer, target: certora }
+    <<: *tools
+    image: ${COMPOSE_PROJECT_NAME}-certora
+    build:
+      context: docker
+      target: certora
     environment:
       HOME: /tmp
       CERTORAKEY:

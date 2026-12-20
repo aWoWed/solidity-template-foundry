@@ -1,7 +1,9 @@
 # PR tier. Each job is capped so no chain of jobs passes 10 minutes. certora is the one exception (30 min),
 # because a prover run waits for Certora's cloud.
-# Forge jobs use the Foundry Action. Tool jobs build the image from .devcontainer/Dockerfile through compose.yaml
+# Forge jobs use the Foundry Action. Tool jobs build the image from docker/Dockerfile through compose.yaml
 # and run the same npm scripts as people do. CONTAINER_USER makes the container write files as the runner's uid.
+# Steps used more than once are YAML anchors set in the check job. GitHub rejects YAML merge keys,
+# so a step with its own inputs reuses only the uses: line.
 name: CI
 
 on:
@@ -18,18 +20,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  FOUNDRY_VERSION: v1.10.1 # same version as .devcontainer/Dockerfile
+  FOUNDRY_VERSION: v1.10.1 # same version as docker/Dockerfile
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: &checkout-action actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+      - &foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
           version: ${{ env.FOUNDRY_VERSION }}
           cache: false
@@ -40,14 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: recursive
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
-        with:
-          version: ${{ env.FOUNDRY_VERSION }}
-          cache: false
+      - *checkout
+      - *foundry
       - name: Deep fuzz and invariants (ci-deep profile)
         run: npm run test:deep
 
@@ -55,10 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: recursive
+      - *checkout
       - name: Slither in the container
         run: CONTAINER_USER="$(id -u):$(id -g)" npm run slither -- --sarif slither.sarif
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -92,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: *checkout-action
         with:
           persist-credentials: false
       - name: zizmor in the container
@@ -100,15 +95,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: CONTAINER_USER="$(id -u):$(id -g)" npm run zizmor
 
-  # Pull requests that change the contracts, the specs, foundry.toml or the Certora image. Other PRs skip the prover
-  # with a notice. Without CERTORAKEY (fork PRs never get it) the step runs only the compile step, which checks solc,
-  # the conf and the spec.
+  # Pull requests that touch none of the paths below skip the prover with a notice.
   certora:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: *checkout-action
         with:
           persist-credentials: false
           submodules: recursive
@@ -116,9 +109,9 @@ jobs:
       - name: Changed paths
         id: paths
         run: |
-          if git diff --quiet HEAD^1 HEAD -- src certora foundry.toml compose.yaml .devcontainer/Dockerfile .devcontainer/requirements.txt .devcontainer/requirements-certora.txt; then
+          if git diff --quiet HEAD^1 HEAD -- src certora foundry.toml compose.yaml docker/Dockerfile docker/requirements/tools.txt docker/requirements/certora.txt docker/scripts/certora package.json; then
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::certora skipped: the PR does not touch src/, certora/, foundry.toml or the Certora image"
+            echo "::notice::certora skipped: the PR does not touch src/, certora/, foundry.toml, package.json or the Certora image and script"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
@@ -126,10 +119,4 @@ jobs:
         if: steps.paths.outputs.run == 'true'
         env:
           CERTORAKEY: ${{ secrets.CERTORAKEY }}
-        run: |
-          if [ -z "$CERTORAKEY" ]; then
-            echo "::notice::CERTORAKEY is not available to this run: certora runs compile-only"
-            CONTAINER_USER="$(id -u):$(id -g)" npm run certora -- --compilation_steps_only
-          else
-            CONTAINER_USER="$(id -u):$(id -g)" npm run certora
-          fi
+        run: CONTAINER_USER="$(id -u):$(id -g)" npm run certora
