@@ -69,6 +69,7 @@ These run in Docker:
 | `npm run slither` | Looks for known bug patterns in `src/` |
 | `npm run echidna:fuzz` | Fuzzes with Echidna for 30 minutes |
 | `npm run medusa` | Fuzzes with Medusa for 30 minutes |
+| `npm run campaign` | Fuzzes with Foundry and Medusa and runs the mutation tests, about 45 minutes in all for the sample vault. Needs Foundry too ([how it works](documentation/fuzz-and-prove.md#the-long-run)) |
 | `npm run echidna:verify` | Runs the proofs, 3 minutes at most ([how to read the result](documentation/fuzz-and-prove.md#proofs)) |
 | `npm run certora` | Checks the vault with Certora. It uploads the sources, so [read this first](documentation/fuzz-and-prove.md#certora) |
 | `npm run zizmor` | Looks for security problems in the GitHub workflows |
@@ -89,5 +90,5 @@ Flags for the tool itself go after `--`: `npm run medusa -- --timeout 60`.
 ## If something goes wrong
 
 - **Forge fails with `Permission denied` in Docker on Linux.** The container runs as user 1000 and your user id is a different one. Put `CONTAINER_USER=<uid>:<gid>` in `.env`, with the numbers that `id -u` and `id -g` print. For rootless Docker or Podman use `CONTAINER_USER=0:0`.
-- **The nightly run has stopped.** In a public repo, GitHub turns off scheduled workflows after 60 days without activity. Turn it back on with `gh workflow enable nightly.yml`.
+- **The Monday run has stopped.** In a public repo, GitHub turns off scheduled workflows after 60 days without activity. Turn it back on with `gh workflow enable nightly.yml`.
 - **You use a Mac.** The setup isn't tested there. The image is `linux/amd64`, because Medusa has no Linux build for arm64, so on Apple Silicon it runs under emulation.

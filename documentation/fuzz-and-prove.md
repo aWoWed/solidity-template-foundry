@@ -34,6 +34,13 @@ Don't read the ETH balance of a sender address in an invariant. Medusa gives tho
 - `slither.cachePath` is empty, so Medusa never writes `slither_results.json` into the repo or uses old results.
 - `enableFFI` stays `false`.
 
+## The long run
+
+`npm run campaign` runs the Foundry tests with 2,500,000 runs per fuzz test, then Medusa with 10 million calls and then the full [mutation run](mutation.md). If one of them fails, the rest doesn't run. For the sample vault it takes about 45 minutes on a PC with 16 threads.
+
+- Every run gives the Foundry tests a new random seed. To repeat a failure, use the command that the script prints after `Replay:`.
+- It takes no flags.
+
 ## Proofs
 
 Run `npm run echidna:verify` yourself, because no CI job runs it. It checks every `prove_*` function in every `Crytic*Proofs` contract, each in a run of its own. It takes 3 minutes at most, and 5 once there are more than 5 proofs. To check one contract, name it: `npm run echidna:verify -- CryticProofs`.
@@ -54,7 +61,7 @@ A proof starts from the state after `setup()` and runs one transaction. Invarian
 
 Your Certora API key goes into `.env` as `CERTORAKEY`. Without a key, `npm run certora` runs only the compile step, which still tells you whether the contract and the spec compile.
 
-`certoraRun` doesn't work on Windows outside Docker, so always start it through `npm run certora`. Each new conf needs its own `certora:<name>` script and its own CI step.
+`certoraRun` doesn't work on Windows outside Docker, so always start it through `npm run certora`. Each new conf needs its own `certora:<name>` script and its own call in `.github/scripts/certora.sh` and in the `certora-compile` and `certora-nightly` jobs.
 
 ## If something goes wrong
 
