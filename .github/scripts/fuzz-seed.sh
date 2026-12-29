@@ -4,6 +4,7 @@ set -eu
 seed="0x$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 [ "${#seed}" -eq 18 ] || { echo "::error::no seed read from /dev/urandom"; exit 1; }
 echo "seed=$seed" >> "$GITHUB_OUTPUT"
+# shellcheck disable=SC2016 # the backticks are Markdown
 {
   printf '### %s\n\n' "$SUMMARY_TITLE"
   printf 'Commit: `%s`\n' "$GITHUB_SHA"

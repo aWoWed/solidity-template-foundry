@@ -1,6 +1,5 @@
 #!/bin/sh
-# Fork pull requests get no CERTORAKEY. Without it only the compile step runs,
-# which still checks solc, the conf and the spec.
+# Without CERTORAKEY only the compile step runs, which still checks solc, the conf and the spec.
 set -eu
 if [ -z "${CERTORAKEY:-}" ]; then
   echo "::notice::CERTORAKEY is not available to this run: certora runs compile-only"

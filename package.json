@@ -39,6 +39,7 @@
     "medusa": "docker compose run --rm tools medusa fuzz --config medusa.json",
     "mutation": "forge test --profile mutation --mutation-timeout 120 --mutate",
     "mutation:docker": "docker compose run --rm mutation",
+    "campaign": "docker compose build tools && node -e \"const cmd='forge test --profile campaign -j 16 --fuzz-seed 0x'+crypto.randomBytes(8).toString('hex');console.log('Replay: '+cmd);child_process.execSync(cmd,{stdio:'inherit'})\" && npm run medusa -- --workers 16 --timeout 0 --test-limit 10000000 && npm run mutation:docker",
     "certora": "docker compose run --rm certora sh docker/scripts/certora/run.sh certora/confs/SampleVault.conf",
     "zizmor": "docker compose run --rm -e GH_TOKEN tools zizmor .github"
   }

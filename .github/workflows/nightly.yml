@@ -1,4 +1,4 @@
-# Slow and secret-gated checks. Not required. PRs that touch a path below run it too.
+# Slow and secret-gated checks. Not required. PRs into main run it too.
 # Tool jobs build the image from docker/Dockerfile through compose.yaml. Forge jobs use the Foundry Action.
 # Steps used more than once are YAML anchors set in the medusa and mutation jobs. GitHub rejects
 # YAML merge keys, so a step with its own inputs reuses only the uses: line.
@@ -6,29 +6,10 @@ name: Nightly
 
 on:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 3 * * 1"
   workflow_dispatch:
   pull_request:
-    paths:
-      - .github/workflows/nightly.yml
-      - .github/scripts/**
-      - docker/**
-      - compose.yaml
-      - package.json
-      - echidna.yaml
-      - medusa.json
-      - foundry.toml
-      - certora/**
-      - reference-model/**
-      - test/recon/**
-      - test/diff/**
-      - test/fork/**
-      - test/setup/**
-      - test/helpers/**
-      - script/**
-      - lib/**
-      - foundry.lock
-      - .gitmodules
+    branches: [main]
 
 permissions:
   contents: read
@@ -41,31 +22,12 @@ env:
   FOUNDRY_VERSION: v1.10.1 # same version as docker/Dockerfile
 
 jobs:
-  # Decides whether the fork job runs. Without MAINNET_RPC_URL it prints a notice and the fork job is skipped.
-  gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      has_rpc: ${{ steps.gate.outputs.has_rpc }}
-    steps:
-      - id: gate
-        name: Check secrets
-        env:
-          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
-        run: |
-          if [ -n "$MAINNET_RPC_URL" ]; then
-            echo "has_rpc=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_rpc=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::MAINNET_RPC_URL not set; fork skipped"
-          fi
-
   medusa:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: &checkout-action actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: recursive
@@ -105,10 +67,11 @@ jobs:
           path: echidna-corpus/covered.*
           if-no-files-found: error
 
-  # Report only: the log is uploaded and a failing run never fails the job.
+  # Survivors never fail this job. A run that GitHub stops or a forge failure does.
   mutation:
+    if: github.event_name != 'schedule' # main was tested in its pull request
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 130
     steps:
       - *checkout
       - &foundry
@@ -117,10 +80,12 @@ jobs:
           version: ${{ env.FOUNDRY_VERSION }}
           cache: false
       - name: Mutation testing
-        continue-on-error: true
-        timeout-minutes: 50
-        shell: bash
+        timeout-minutes: 120
+        shell: bash # pipefail, or tee hides a failing forge
         run: npm run mutation 2>&1 | tee mutation.log
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: sh .github/scripts/mutation-summary.sh
       - uses: *upload-artifact
         if: ${{ !cancelled() }}
         with:
@@ -157,8 +122,10 @@ jobs:
             cache/invariant
           if-no-files-found: ignore
 
+  # Schedule and dispatch only. Pull requests get the CI diff job.
   # 256 differential runs with a new random seed each run. Same summary and -j 4 as `fuzz`.
   diff:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -168,7 +135,6 @@ jobs:
         env:
           SUMMARY_TITLE: Differential fuzzing
           REPLAY: npm run test:diff -- -j 4
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: sh .github/scripts/fuzz-seed.sh
       - name: Differential fuzzing against reference-model/ (in the container)
         timeout-minutes: 17
@@ -181,6 +147,22 @@ jobs:
           name: diff-failures
           path: cache/fuzz
           if-no-files-found: ignore
+
+  # Decides whether the fork job runs. Without MAINNET_RPC_URL it prints a notice and the fork job is skipped.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      has_rpc: ${{ steps.gate.outputs.has_rpc }}
+    steps:
+      - uses: *checkout-action
+        with:
+          persist-credentials: false
+      - id: gate
+        name: Check secrets
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+        run: sh .github/scripts/fork-gate.sh
 
   fork:
     needs: gate
@@ -206,8 +188,8 @@ jobs:
       - name: Placeholder Safe blocks a broadcast
         run: sh .github/scripts/deploy-guard.sh
 
-  # Schedule and dispatch only. Pull requests get the CI certora job.
-  certora:
+  # Schedule and dispatch only. Pull requests get certora.yml or the certora-compile job of ci.yml.
+  certora-nightly:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
