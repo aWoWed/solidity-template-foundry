@@ -18,7 +18,7 @@ remappings = ["forge-std/=lib/forge-std/src/", "@chimera/=lib/chimera/src/"]
 
 [profile.default.fuzz]
 runs = 1_000
-seed = "0x7e57"   # fixed for local and PR runs, invariant call sequences included. Nightly jobs pass --fuzz-seed
+seed = "0x7e57"   # fixed, invariant call sequences included. --fuzz-seed overrides it
 
 [profile.default.invariant]
 runs = 64
@@ -86,12 +86,19 @@ snapshots = "cache/gas-check"
 runs = 100_000
 max_test_rejects = 1_000_000   # ProofsToFoundry rejects ~1.37 inputs per run: ~137k at 100k, above the default 65,536
 
-# Random-seed invariants at ci-deep depth every night. They run until the timeout, whatever `runs` says.
+# Random-seed invariants at ci-deep depth in the same job. They run until the timeout, whatever `runs` says.
 [profile.nightly.invariant]
 runs = 512
 depth = 256
 timeout = 120
 fail_on_revert = true
+
+# For `npm run campaign`.
+[profile.campaign]
+
+[profile.campaign.fuzz]
+runs = 2_500_000
+max_test_rejects = 10_000_000
 
 [lint]
 ignore = ["test/**"]   # attacker mocks and the Chimera harness use flagged patterns

@@ -1,6 +1,6 @@
 # Pins and dependencies
 
-Every tool has a fixed version, its pin, so that everyone and CI run the same one. Nothing bumps a pin for you. Most pins are in `docker/Dockerfile`, together with the hash that each download has to match. The Python tools install from lock files with hashes. The base image is pinned by digest.
+Every tool except [shellcheck](static-analysis.md#shellcheck) has a fixed version, its pin, so that everyone and CI run the same one. Nothing bumps a pin for you. Most pins are in `docker/Dockerfile`, together with the hash that each download has to match. The Python tools install from lock files with hashes. The base image is pinned by digest.
 
 Three downloads aren't checked against a pinned hash:
 
@@ -24,7 +24,7 @@ Three downloads aren't checked against a pinned hash:
 | [Python](testing.md#differential-fuzzing) | `uv python install 3.13` and both `uv venv --python 3.13` lines in the Dockerfile, the compile command in both `.in` files and under [Python tools](#python-tools), the header of both lock files | `docker compose run --rm tools uv python list 3.13`. Move to a newer version before 3.13 reaches its end of life. Run `npm run test:diff` after the bump |
 | [Python tools](static-analysis.md#slither) | `docker/requirements/tools.in`, `docker/requirements/certora.in` and their lock files | See [Python tools](#python-tools) |
 | Base image | Both `FROM ubuntu:24.04@sha256:` lines in the Dockerfile, which carry the same digest | `docker buildx imagetools inspect ubuntu:24.04` |
-| GitHub Actions | Every `uses: <action>@<sha> # <tag>` in `ci.yml` and `nightly.yml`. Each action is written out once per file and reused as `*name` | `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha` |
+| GitHub Actions | Every `uses: <action>@<sha> # <tag>` in `ci.yml`, `nightly.yml` and `certora.yml`. Each action is written out once per file and reused as `*name` | `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha` |
 | forge-std, Chimera | `lib/<dep>` and `foundry.lock` | See [Submodules and foundry.lock](#submodules-and-foundrylock) |
 
 A different solc fails the build at once, because every pragma is exact.
@@ -37,7 +37,7 @@ Change the version in the `.in` file, then write the lock file again:
 docker compose run --rm tools sh -c 'cd docker/requirements && uv pip compile --universal --generate-hashes --python-version 3.13 --output-file tools.txt tools.in'
 ```
 
-For certora-cli, end the command with `certora.txt certora.in`. Test that bump before you merge: `gh workflow run nightly.yml --ref <branch>`.
+For certora-cli, end the command with `certora.txt certora.in`. Test that bump with `npm run certora` before you merge.
 
 Slither, Echidna and Medusa all compile through `crytic-compile`. After you bump it, run `npm run slither`, `npm run echidna:verify` and `npm run medusa -- --timeout 120`, one after the other.
 

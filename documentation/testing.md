@@ -40,10 +40,10 @@ In PowerShell, delete the two folders with `Remove-Item -Recurse -Force cache/fu
 
 Keep `-j 4`. The same failure comes back only with the same seed and the same `-j`.
 
-- **Nightly `diff` job:** its summary has its own command.
-- **Pull request:** the seed is always the same, so run `forge test -j 4` for a public repo and `forge test -j 2` for a private one. GitHub gives the job 4 CPUs in a public repo and 2 in a private one. For the `deep` job add `--profile ci-deep`.
-- **Invariant test that doesn't fail again:** download the `fuzz-failures` artifact of the nightly `fuzz` job. Copy its `invariant` folder to `cache/invariant`, then run the command without deleting the cache. The pull request jobs have no such artifact.
-- **Which commit:** on a pull request, the nightly jobs test `Commit`, a temporary merge of your branch (`PR head`) into the base branch. If your branch is behind, merge the base branch into it before you replay.
+- **`diff` job:** its summary has its own command.
+- **`check` or `deep` job:** the seed is always the same, so run `forge test -j 4` for a public repo and `forge test -j 2` for a private one. GitHub gives the job 4 CPUs in a public repo and 2 in a private one. For the `deep` job add `--profile ci-deep`.
+- **Invariant test that doesn't fail again:** download the `fuzz-failures` artifact of the nightly `fuzz` job. Copy its `invariant` folder to `cache/invariant`, then run the command without deleting the cache. The `check` and `deep` jobs have no such artifact.
+- **Which commit:** on a pull request, the `fuzz` and `diff` jobs test `Commit`, a temporary merge of your branch (`PR head`) into the base branch. If your branch is behind, merge the base branch into it before you replay.
 
 ## Differential fuzzing
 

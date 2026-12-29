@@ -1,6 +1,6 @@
 # Static analysis
 
-These tools read the code without running it. forge lint and Slither check the contracts. zizmor checks the GitHub workflows.
+These tools read the code without running it. forge lint and Slither check the contracts. zizmor checks the GitHub workflows. shellcheck checks their scripts.
 
 ## forge lint
 
@@ -44,6 +44,18 @@ In CI the `slither` job writes its report as SARIF, and the `upload-sarif` job s
 `npm run zizmor` checks the files in `.github/` for unpinned actions, untrusted input in commands and credentials left in the checkout. Fix what it finds in the workflow. If a finding has to stay, create `.github/zizmor.yml` and list it there with its reason.
 
 Some of its checks need GitHub access. CI runs them, while a local run skips them unless `GH_TOKEN` is set.
+
+## shellcheck
+
+`shellcheck .github/scripts/*.sh` checks the shell scripts that the workflows call and fails on any finding. Fix what it finds. If a finding has to stay, put this above the command in the script:
+
+```sh
+# shellcheck disable=<code> # <reason>
+```
+
+shellcheck isn't in the Docker image, so install it to run it yourself. On Windows, run it in Git Bash, because PowerShell doesn't expand `*.sh`.
+
+CI runs it in the `zizmor` job with the version on GitHub's runner. When GitHub updates that version, the job can fail on a script that nobody changed.
 
 ## If something goes wrong
 

@@ -10,7 +10,7 @@ In scope:
 
 - the contracts in `src/`
 - the deploy script and its configs in `script/`
-- the CI workflows in `.github/workflows/`
+- the CI workflows and their scripts in `.github/`
 - the Docker image in `docker/`, `compose.yaml` and `.devcontainer/devcontainer.json`
 - the scripts in `package.json`
 
@@ -23,6 +23,7 @@ To run the tools yourself, see [testing.md](documentation/testing.md), [fuzz-and
 Go through this list for every production deploy, on the exact commit you are about to deploy.
 
 - [ ] All pull request checks are green on the release commit. A nightly run on it is green too (`gh workflow run nightly.yml --ref <tag>`). The fork test and the Certora Prover ran for real in it, not skipped or compile-only.
+- [ ] `npm run campaign` has passed on the release commit.
 - [ ] A dry run without `--broadcast` against the target RPC passes.
 - [ ] The target chain supports the `evm_version` in `foundry.toml`.
 - [ ] The signer is a keystore (`--account`) or a hardware wallet (`--ledger` or `--trezor`), never a raw private key.

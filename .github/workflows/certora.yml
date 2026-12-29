@@ -1,0 +1,31 @@
+# Certora Prover, a required check on pull requests into main. A skipped job counts as passed,
+# so no other job may be called certora.
+name: Certora
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  certora:
+    if: github.event.pull_request.merged != true # no new run for an edit after the merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          ref: ${{ github.event.pull_request.head.sha }} # not the merge commit, as a base switch can leave it stale
+      - name: Certora Prover in the container
+        env:
+          CERTORAKEY: ${{ secrets.CERTORAKEY }}
+        run: sh .github/scripts/certora.sh
